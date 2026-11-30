@@ -7,6 +7,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Avatar } from "@/components/ui/Avatar";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { StarRatingInput } from "@/components/ui/StarRatingInput";
+import { DualReviewInput } from "@/components/common/DualReviewInput";
 import { WatchedDatesPicker } from "@/components/common/WatchedDatesPicker";
 import { cn } from "@/lib/cn";
 import { PLATFORM_OPTIONS, TV_PLATFORM_OPTIONS } from "@/lib/constants";
@@ -54,7 +55,6 @@ export function EditReviewModal({
     const runtimeInputId = useId();
     const episodesInputId = useId();
     const epRuntimeInputId = useId();
-    const textReviewId = useId();
     const abandonedReasonId = useId();
 
     const [dateWatched, setDateWatched] = useState(review.dateWatched);
@@ -72,7 +72,12 @@ export function EditReviewModal({
     );
     const [ratingUser1, setRatingUser1] = useState(review.ratingUser1);
     const [ratingUser2, setRatingUser2] = useState(review.ratingUser2);
+    const [splitReview, setSplitReview] = useState(
+        Boolean(review.textReviewUser1?.trim() || review.textReviewUser2?.trim())
+    );
     const [textReview, setTextReview] = useState(review.textReview);
+    const [textReviewUser1, setTextReviewUser1] = useState(review.textReviewUser1 ?? "");
+    const [textReviewUser2, setTextReviewUser2] = useState(review.textReviewUser2 ?? "");
     const [platform, setPlatform] = useState(review.platform ?? "");
     const [runtime, setRuntime] = useState<string>(
         review.runtime ? String(review.runtime) : movie.runtime ? String(movie.runtime) : ""
@@ -111,10 +116,21 @@ export function EditReviewModal({
             setError("Dê uma nota para o Usuário 2.");
             return;
         }
-        if (!textReview.trim()) {
-            setError("Escreva uma avaliação curta.");
+        const hasReview = splitReview
+            ? Boolean(textReviewUser1.trim() || textReviewUser2.trim())
+            : Boolean(textReview.trim());
+        if (!hasReview) {
+            setError(
+                splitReview
+                    ? "Preencha pelo menos uma avaliação individual."
+                    : "Escreva uma avaliação curta."
+            );
             return;
         }
+
+        const payloadTextReview = splitReview ? "" : textReview.trim();
+        const payloadTextReviewUser1 = splitReview ? textReviewUser1.trim() || null : null;
+        const payloadTextReviewUser2 = splitReview ? textReviewUser2.trim() || null : null;
 
         setSaving(true);
         setError(null);
@@ -137,7 +153,9 @@ export function EditReviewModal({
                     dateWatched: sortedDates[sortedDates.length - 1],
                     ratingUser1,
                     ratingUser2,
-                    textReview: textReview.trim(),
+                    textReview: payloadTextReview,
+                    textReviewUser1: payloadTextReviewUser1,
+                    textReviewUser2: payloadTextReviewUser2,
                     platform: platform.trim() || undefined,
                     recommendedBy,
                     mediaType: "tv",
@@ -163,7 +181,9 @@ export function EditReviewModal({
                     dateWatched,
                     ratingUser1,
                     ratingUser2,
-                    textReview: textReview.trim(),
+                    textReview: payloadTextReview,
+                    textReviewUser1: payloadTextReviewUser1,
+                    textReviewUser2: payloadTextReviewUser2,
                     platform: platform.trim() || undefined,
                     recommendedBy,
                     mediaType: review.mediaType,
@@ -442,27 +462,24 @@ export function EditReviewModal({
                         </div>
                     </div>
 
-                    {/* Avaliação em texto */}
-                    <div>
-                        <label
-                            htmlFor={textReviewId}
-                            className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-200"
-                        >
-                            Avaliação curta
-                        </label>
-                        <textarea
-                            id={textReviewId}
-                            value={textReview}
-                            onChange={(e) => setTextReview(e.target.value)}
-                            disabled={saving}
-                            rows={3}
-                            maxLength={280}
-                            className="w-full resize-none rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-gray-100 dark:ring-gray-700"
-                        />
-                        <p className="mt-1 text-right text-xs text-gray-400 dark:text-gray-500">
-                            {textReview.length}/280
-                        </p>
-                    </div>
+                    {/* Avaliação em texto (unificada ou dividida por pessoa) */}
+                    <DualReviewInput
+                        users={users}
+                        splitMode={splitReview}
+                        onToggleSplit={setSplitReview}
+                        textReview={textReview}
+                        onChangeTextReview={setTextReview}
+                        textReviewUser1={textReviewUser1}
+                        onChangeTextReviewUser1={setTextReviewUser1}
+                        textReviewUser2={textReviewUser2}
+                        onChangeTextReviewUser2={setTextReviewUser2}
+                        disabled={saving}
+                        placeholder={
+                            isTv
+                                ? "O que acharam da temporada / série?"
+                                : "O que acharam do filme?"
+                        }
+                    />
 
                     {/* Quem indicou? */}
                     <div>

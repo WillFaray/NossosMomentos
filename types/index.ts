@@ -56,6 +56,8 @@ export interface Review {
     ratingUser1: number;
     ratingUser2: number;
     textReview: string;
+    textReviewUser1?: string | null;
+    textReviewUser2?: string | null;
     recommendedBy: string;
     platform?: string;
     runtime?: number;
@@ -102,6 +104,8 @@ export interface DbMovieReview {
     ratingUser1: number;
     ratingUser2: number;
     textReview: string;
+    textReviewUser1?: string | null;
+    textReviewUser2?: string | null;
     genres: string[];
     recommendedById: string;
     platform?: string | null;
@@ -215,6 +219,8 @@ export interface CompleteSeriesInput {
     ratingUser1: number;
     ratingUser2: number;
     textReview: string;
+    textReviewUser1?: string | null;
+    textReviewUser2?: string | null;
     recommendedById: string;
     platform?: string;
     watchedDates?: string[];
@@ -233,6 +239,8 @@ export interface MovieReviewInput {
     ratingUser1: number;
     ratingUser2: number;
     textReview: string;
+    textReviewUser1?: string | null;
+    textReviewUser2?: string | null;
     genres: string[];
     recommendedById: string;
     platform?: string;

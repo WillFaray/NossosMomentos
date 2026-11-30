@@ -44,6 +44,8 @@ export function toAppReview(dbReview: DbMovieReview): Review {
         ratingUser1: dbReview.ratingUser1,
         ratingUser2: dbReview.ratingUser2,
         textReview: dbReview.textReview,
+        textReviewUser1: dbReview.textReviewUser1 ?? null,
+        textReviewUser2: dbReview.textReviewUser2 ?? null,
         recommendedBy: dbReview.recommendedById,
         platform: dbReview.platform ?? undefined,
         runtime: dbReview.runtime ?? undefined,

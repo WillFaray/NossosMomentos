@@ -43,6 +43,8 @@ model MovieReview {
     ratingUser1       Float
     ratingUser2       Float
     textReview        String
+    textReviewUser1   String?
+    textReviewUser2   String?
     genres            String
     platform          String?
     runtime           Int?     // Total minutes (movie = runtime; series = eps * runtimePerEpisode)

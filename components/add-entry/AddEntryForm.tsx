@@ -26,6 +26,7 @@ import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { PosterImage } from "@/components/ui/PosterImage";
 import { StarRatingInput } from "@/components/ui/StarRatingInput";
 import { Toast } from "@/components/ui/Toast";
+import { DualReviewInput } from "@/components/common/DualReviewInput";
 import { WatchedDatesPicker } from "@/components/common/WatchedDatesPicker";
 import { MovieSearch } from "./MovieSearch";
 import { cn } from "@/lib/cn";
@@ -60,7 +61,10 @@ export function AddEntryForm() {
     const [dateWatched, setDateWatched] = useState(getTodayDateString);
     const [ratingUser1, setRatingUser1] = useState(0);
     const [ratingUser2, setRatingUser2] = useState(0);
+    const [splitReview, setSplitReview] = useState(false);
     const [textReview, setTextReview] = useState("");
+    const [textReviewUser1, setTextReviewUser1] = useState("");
+    const [textReviewUser2, setTextReviewUser2] = useState("");
     const [platform, setPlatform] = useState("");
     const [customRuntime, setCustomRuntime] = useState<string>("");
     const [recommendedBy, setRecommendedBy] = useState(users[0]?.id ?? "");
@@ -355,7 +359,10 @@ export function AddEntryForm() {
         setWatchedDates([getTodayDateString()]);
         setRatingUser1(0);
         setRatingUser2(0);
+        setSplitReview(false);
         setTextReview("");
+        setTextReviewUser1("");
+        setTextReviewUser2("");
         setPlatform("");
         setCustomRuntime("");
         setRecommendedBy(users[0].id);
@@ -460,8 +467,16 @@ export function AddEntryForm() {
         if (ratingUser2 === 0) {
             validationErrors.push(`Dê uma nota para ${users[1].name}.`);
         }
-        if (seriesMode !== "abandoned" && !textReview.trim()) {
-            validationErrors.push("Escreva uma avaliação curta.");
+        const hasReviewContent = splitReview
+            ? Boolean(textReviewUser1.trim() || textReviewUser2.trim())
+            : Boolean(textReview.trim());
+
+        if (seriesMode !== "abandoned" && !hasReviewContent) {
+            validationErrors.push(
+                splitReview
+                    ? "Preencha pelo menos uma avaliação individual."
+                    : "Escreva uma avaliação curta."
+            );
         }
 
         if (validationErrors.length > 0) {
@@ -477,11 +492,14 @@ export function AddEntryForm() {
             if (isTv) {
                 const sortedDates = [...watchedDates].sort();
                 const latestDate = sortedDates[sortedDates.length - 1];
-                const effectiveReviewText =
-                    textReview.trim() ||
-                    (seriesMode === "abandoned"
-                        ? `Série abandonada: ${finalAbandonReason}`
-                        : "");
+                const effectiveReviewText = splitReview
+                    ? ""
+                    : textReview.trim() ||
+                      (seriesMode === "abandoned"
+                          ? `Série abandonada: ${finalAbandonReason}`
+                          : "");
+                const effectiveU1 = splitReview ? textReviewUser1.trim() || null : null;
+                const effectiveU2 = splitReview ? textReviewUser2.trim() || null : null;
 
                 await addEntry({
                     movie: {
@@ -494,7 +512,13 @@ export function AddEntryForm() {
                     dateWatched: latestDate,
                     ratingUser1,
                     ratingUser2,
-                    textReview: effectiveReviewText,
+                    textReview:
+                        effectiveReviewText ||
+                        (seriesMode === "abandoned" && !effectiveU1 && !effectiveU2
+                            ? `Série abandonada: ${finalAbandonReason}`
+                            : ""),
+                    textReviewUser1: effectiveU1,
+                    textReviewUser2: effectiveU2,
                     platform: platform.trim() || undefined,
                     recommendedBy,
                     removeFromWatchlist: shouldRemoveFromWatchlist,
@@ -534,7 +558,9 @@ export function AddEntryForm() {
                     dateWatched,
                     ratingUser1,
                     ratingUser2,
-                    textReview: textReview.trim(),
+                    textReview: splitReview ? "" : textReview.trim(),
+                    textReviewUser1: splitReview ? textReviewUser1.trim() || null : null,
+                    textReviewUser2: splitReview ? textReviewUser2.trim() || null : null,
                     platform: platform.trim() || undefined,
                     recommendedBy,
                     removeFromWatchlist: shouldRemoveFromWatchlist,
@@ -1181,38 +1207,28 @@ export function AddEntryForm() {
                                     </div>
                                 </div>
 
-                                {/* Texto de avaliação */}
-                                <div>
-                                    <label
-                                        htmlFor="textReview"
-                                        className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-200"
-                                    >
-                                        Avaliação curta{" "}
-                                        {isTv && seriesMode === "abandoned" && (
-                                            <span className="text-xs font-normal text-gray-400">
-                                                (opcional para abandono)
-                                            </span>
-                                        )}
-                                    </label>
-                                    <textarea
-                                        id="textReview"
-                                        value={textReview}
-                                        onChange={(e) =>
-                                            setTextReview(e.target.value)
-                                        }
-                                        rows={3}
-                                        maxLength={280}
-                                        placeholder={
-                                            isTv
-                                                ? "O que acharam da temporada / série?"
-                                                : "O que acharam do filme?"
-                                        }
-                                        className="w-full resize-none rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 transition placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-gray-100 dark:ring-gray-700"
-                                    />
-                                    <p className="mt-1 text-right text-xs text-gray-400 dark:text-gray-500">
-                                        {textReview.length}/280
-                                    </p>
-                                </div>
+                                {/* Texto de avaliação (unificada ou dividida por pessoa) */}
+                                <DualReviewInput
+                                    users={users}
+                                    splitMode={splitReview}
+                                    onToggleSplit={setSplitReview}
+                                    textReview={textReview}
+                                    onChangeTextReview={setTextReview}
+                                    textReviewUser1={textReviewUser1}
+                                    onChangeTextReviewUser1={setTextReviewUser1}
+                                    textReviewUser2={textReviewUser2}
+                                    onChangeTextReviewUser2={setTextReviewUser2}
+                                    optionalHint={
+                                        isTv && seriesMode === "abandoned"
+                                            ? "(opcional para abandono)"
+                                            : undefined
+                                    }
+                                    placeholder={
+                                        isTv
+                                            ? "O que acharam da temporada / série?"
+                                            : "O que acharam do filme?"
+                                    }
+                                />
 
                                 {/* Quem indicou? */}
                                 <fieldset>

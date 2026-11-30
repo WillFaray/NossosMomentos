@@ -231,15 +231,68 @@ export function ReviewDetailModal({
                                     </div>
                                 )}
 
-                                {/* Avaliação da dupla */}
-                                <div className="mt-3.5">
-                                    <h4 className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
-                                        Avaliação da Dupla
-                                    </h4>
-                                    <p className="mt-1 text-sm leading-relaxed text-gray-700 dark:text-gray-200">
-                                        {entry.review.textReview}
-                                    </p>
-                                </div>
+                                {/* Avaliação da dupla ou avaliações individuais */}
+                                {entry.review.textReviewUser1 || entry.review.textReviewUser2 ? (
+                                    <div className="mt-3.5">
+                                        <h4 className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                                            Avaliações Individuais
+                                        </h4>
+                                        <div
+                                            className={`mt-2 grid grid-cols-1 gap-2.5 ${
+                                                entry.review.textReviewUser1 &&
+                                                entry.review.textReviewUser2
+                                                    ? "sm:grid-cols-2"
+                                                    : ""
+                                            }`}
+                                        >
+                                            {entry.review.textReviewUser1 && (
+                                                <div className="rounded-xl bg-gray-50/90 p-3 ring-1 ring-gray-200/60 dark:bg-gray-800/40 dark:ring-gray-700/50">
+                                                    <div className="mb-1.5 flex items-center gap-1.5">
+                                                        <Avatar
+                                                            src={user1.avatar}
+                                                            name={user1.name}
+                                                            size="sm"
+                                                            className="h-5 w-5 text-[8px]"
+                                                        />
+                                                        <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
+                                                            {user1.name.split(" ")[0]}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-xs leading-relaxed text-gray-700 dark:text-gray-200">
+                                                        {entry.review.textReviewUser1}
+                                                    </p>
+                                                </div>
+                                            )}
+                                            {entry.review.textReviewUser2 && (
+                                                <div className="rounded-xl bg-gray-50/90 p-3 ring-1 ring-gray-200/60 dark:bg-gray-800/40 dark:ring-gray-700/50">
+                                                    <div className="mb-1.5 flex items-center gap-1.5">
+                                                        <Avatar
+                                                            src={user2.avatar}
+                                                            name={user2.name}
+                                                            size="sm"
+                                                            className="h-5 w-5 text-[8px]"
+                                                        />
+                                                        <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
+                                                            {user2.name.split(" ")[0]}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-xs leading-relaxed text-gray-700 dark:text-gray-200">
+                                                        {entry.review.textReviewUser2}
+                                                    </p>
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="mt-3.5">
+                                        <h4 className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                                            Avaliação da Dupla
+                                        </h4>
+                                        <p className="mt-1 text-sm leading-relaxed text-gray-700 dark:text-gray-200">
+                                            {entry.review.textReview}
+                                        </p>
+                                    </div>
+                                )}
 
                                 <div className="mt-4 grid grid-cols-1 gap-2.5 border-t border-gray-100 pt-3.5 sm:grid-cols-2 dark:border-gray-800">
                                     <div className="flex items-center justify-between gap-2 rounded-xl bg-gray-50/80 px-3 py-2 dark:bg-gray-800/40">

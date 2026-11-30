@@ -7,6 +7,7 @@ import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Modal } from "@/components/ui/Modal";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRatingInput } from "@/components/ui/StarRatingInput";
+import { DualReviewInput } from "@/components/common/DualReviewInput";
 import { WatchedDatesPicker } from "@/components/common/WatchedDatesPicker";
 import { formatDuration, parseRuntimeInput } from "@/lib/runtime";
 import { TV_PLATFORM_OPTIONS } from "@/lib/constants";
@@ -27,12 +28,14 @@ export function CompleteSeriesModal({
     const { users, watchlist, completeSeries } = useReviews();
     const headingId = useId();
     const runtimeInputId = useId();
-    const reviewTextareaId = useId();
     const removeWlCheckboxId = useId();
 
     const [ratingUser1, setRatingUser1] = useState(0);
     const [ratingUser2, setRatingUser2] = useState(0);
+    const [splitReview, setSplitReview] = useState(false);
     const [textReview, setTextReview] = useState("");
+    const [textReviewUser1, setTextReviewUser1] = useState("");
+    const [textReviewUser2, setTextReviewUser2] = useState("");
     const [platform, setPlatform] = useState("");
     const [runtimePerEpisode, setRuntimePerEpisode] = useState("45");
     const [recommendedBy, setRecommendedBy] = useState(users[0]?.id ?? "");
@@ -45,7 +48,10 @@ export function CompleteSeriesModal({
         if (!open || !series) return;
         setRatingUser1(0);
         setRatingUser2(0);
+        setSplitReview(false);
         setTextReview("");
+        setTextReviewUser1("");
+        setTextReviewUser2("");
         setPlatform(series.platform || "");
         setRuntimePerEpisode(String(series.runtimePerEpisode || 45));
         setRecommendedBy(users[0]?.id ?? "");
@@ -86,8 +92,15 @@ export function CompleteSeriesModal({
             setErrorMessage("Por favor, informem a nota dos dois para a temporada.");
             return;
         }
-        if (!textReview.trim()) {
-            setErrorMessage("Escrevam uma avaliação curta sobre a temporada.");
+        const hasReview = splitReview
+            ? Boolean(textReviewUser1.trim() || textReviewUser2.trim())
+            : Boolean(textReview.trim());
+        if (!hasReview) {
+            setErrorMessage(
+                splitReview
+                    ? "Preencham pelo menos uma avaliação individual sobre a temporada."
+                    : "Escrevam uma avaliação curta sobre a temporada."
+            );
             return;
         }
         if (watchedDates.length === 0) {
@@ -102,7 +115,9 @@ export function CompleteSeriesModal({
             await completeSeries(series.id, {
                 ratingUser1,
                 ratingUser2,
-                textReview: textReview.trim(),
+                textReview: splitReview ? "" : textReview.trim(),
+                textReviewUser1: splitReview ? textReviewUser1.trim() || null : null,
+                textReviewUser2: splitReview ? textReviewUser2.trim() || null : null,
                 recommendedById: recommendedBy || users[0].id,
                 platform: platform.trim() || undefined,
                 watchedDates: sorted,
@@ -167,31 +182,30 @@ export function CompleteSeriesModal({
                         ))}
                     </div>
 
-                    {/* Avaliação curta */}
-                    <div>
-                        <label
-                            htmlFor={reviewTextareaId}
-                            className="mb-1.5 block text-xs font-semibold text-gray-700 dark:text-gray-300"
-                        >
-                            Avaliação da temporada
-                        </label>
-                        <textarea
-                            id={reviewTextareaId}
-                            name="textReview"
-                            rows={3}
-                            maxLength={280}
-                            value={textReview}
-                            onChange={(e) => {
-                                setTextReview(e.target.value);
-                                if (errorMessage) setErrorMessage(null);
-                            }}
-                            placeholder="O que acharam dessa temporada?"
-                            className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800/80 dark:text-white"
-                        />
-                        <p className="mt-1 text-right text-[11px] text-gray-400">
-                            {textReview.length}/280
-                        </p>
-                    </div>
+                    {/* Avaliação curta (unificada ou dividida por pessoa) */}
+                    <DualReviewInput
+                        users={users}
+                        splitMode={splitReview}
+                        onToggleSplit={setSplitReview}
+                        textReview={textReview}
+                        onChangeTextReview={(val) => {
+                            setTextReview(val);
+                            if (errorMessage) setErrorMessage(null);
+                        }}
+                        textReviewUser1={textReviewUser1}
+                        onChangeTextReviewUser1={(val) => {
+                            setTextReviewUser1(val);
+                            if (errorMessage) setErrorMessage(null);
+                        }}
+                        textReviewUser2={textReviewUser2}
+                        onChangeTextReviewUser2={(val) => {
+                            setTextReviewUser2(val);
+                            if (errorMessage) setErrorMessage(null);
+                        }}
+                        label="Avaliação da temporada"
+                        placeholder="O que acharam dessa temporada?"
+                        disabled={saving}
+                    />
 
                     {/* Mini-calendário com dias assistidos */}
                     <WatchedDatesPicker

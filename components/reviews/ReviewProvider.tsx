@@ -41,6 +41,8 @@ export interface EntryInput {
     ratingUser1: number;
     ratingUser2: number;
     textReview: string;
+    textReviewUser1?: string | null;
+    textReviewUser2?: string | null;
     recommendedBy: string;
     platform?: string;
     removeFromWatchlist?: boolean;
@@ -240,6 +242,8 @@ export function ReviewProvider({
                 ratingUser1: entry.ratingUser1,
                 ratingUser2: entry.ratingUser2,
                 textReview: entry.textReview,
+                textReviewUser1: entry.textReviewUser1 ?? null,
+                textReviewUser2: entry.textReviewUser2 ?? null,
                 genres: entry.movie.genres,
                 platform: entry.platform,
                 runtime: computedRuntime,
@@ -382,6 +386,8 @@ export function ReviewProvider({
                 ratingUser1: entry.ratingUser1,
                 ratingUser2: entry.ratingUser2,
                 textReview: entry.textReview,
+                textReviewUser1: entry.textReviewUser1 ?? null,
+                textReviewUser2: entry.textReviewUser2 ?? null,
                 genres: entry.movie.genres,
                 platform: entry.platform,
                 runtime: computedRuntime,

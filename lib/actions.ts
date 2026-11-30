@@ -89,8 +89,60 @@ function validateGenres(genres: unknown): string[] {
 }
 
 /**
+ * Valida e normaliza a avaliação textual (unificada ou dividida por pessoa).
+ * - Quando dividida, basta ao menos 1 dos dois campos individuais estar preenchido (até 280 chars cada).
+ * - Mantém `textReview` preenchido como resumo compatível com legado/exportação.
+ */
+function resolveReviewTexts(input: {
+    textReview?: string | null;
+    textReviewUser1?: string | null;
+    textReviewUser2?: string | null;
+}): { textReview: string; textReviewUser1: string | null; textReviewUser2: string | null } {
+    const u1 = typeof input.textReviewUser1 === "string" ? input.textReviewUser1.trim() : "";
+    const u2 = typeof input.textReviewUser2 === "string" ? input.textReviewUser2.trim() : "";
+    const shared = typeof input.textReview === "string" ? input.textReview.trim() : "";
+
+    if (u1) {
+        assert(
+            u1.length <= TEXT_REVIEW_MAX,
+            `A avaliação individual deve ter no máximo ${TEXT_REVIEW_MAX} caracteres.`
+        );
+    }
+    if (u2) {
+        assert(
+            u2.length <= TEXT_REVIEW_MAX,
+            `A avaliação individual deve ter no máximo ${TEXT_REVIEW_MAX} caracteres.`
+        );
+    }
+
+    if (u1 || u2) {
+        const fallbackSummary =
+            shared && shared.length <= TEXT_REVIEW_MAX
+                ? shared
+                : (u1 && u2 ? `${u1} / ${u2}` : u1 || u2).slice(0, TEXT_REVIEW_MAX);
+        return {
+            textReview: fallbackSummary,
+            textReviewUser1: u1 || null,
+            textReviewUser2: u2 || null
+        };
+    }
+
+    assert(isNonEmptyString(shared), "Escreva uma avaliação curta.");
+    assert(
+        shared.length <= TEXT_REVIEW_MAX,
+        `A avaliação deve ter no máximo ${TEXT_REVIEW_MAX} caracteres.`
+    );
+
+    return {
+        textReview: shared,
+        textReviewUser1: null,
+        textReviewUser2: null
+    };
+}
+
+/**
  * Valida os dados de um registro de review.
- * Notas entre 0,5 e 5; data válida (YYYY-MM-DD); texto de 1 a 280 caracteres.
+ * Notas entre 0,5 e 5; data válida (YYYY-MM-DD); texto unificado ou individual de 1 a 280 caracteres.
  */
 function validateReviewInput(input: MovieReviewInput): void {
     assert(isNonEmptyString(input.tmdbId), "ID da obra inválido.");
@@ -114,11 +166,7 @@ function validateReviewInput(input: MovieReviewInput): void {
         );
     }
 
-    assert(isNonEmptyString(input.textReview), "Escreva uma avaliação curta.");
-    assert(
-        input.textReview.trim().length <= TEXT_REVIEW_MAX,
-        `A avaliação deve ter no máximo ${TEXT_REVIEW_MAX} caracteres.`
-    );
+    resolveReviewTexts(input);
 
     validateGenres(input.genres);
 
@@ -158,6 +206,8 @@ function serializeReview(review: {
     ratingUser1: number;
     ratingUser2: number;
     textReview: string;
+    textReviewUser1?: string | null;
+    textReviewUser2?: string | null;
     genres: string;
     recommendedById: string;
     platform?: string | null;
@@ -473,6 +523,8 @@ export async function addMovieReview(input: MovieReviewInput): Promise<DbMovieRe
                       : 45)
                 : null;
 
+        const resolvedTexts = resolveReviewTexts(input);
+
         return tx.movieReview.create({
             data: {
                 tmdbId: input.tmdbId,
@@ -481,7 +533,9 @@ export async function addMovieReview(input: MovieReviewInput): Promise<DbMovieRe
                 dateWatched: input.dateWatched,
                 ratingUser1: input.ratingUser1,
                 ratingUser2: input.ratingUser2,
-                textReview: input.textReview.trim(),
+                textReview: resolvedTexts.textReview,
+                textReviewUser1: resolvedTexts.textReviewUser1,
+                textReviewUser2: resolvedTexts.textReviewUser2,
                 genres: JSON.stringify(input.genres),
                 platform: input.platform?.trim() || null,
                 runtime: resolvedRuntime,
@@ -532,6 +586,8 @@ export async function updateMovieReview(
                   : 45)
             : null;
 
+    const resolvedTexts = resolveReviewTexts(input);
+
     const review = await prisma.movieReview.update({
         where: { id },
         data: {
@@ -541,7 +597,9 @@ export async function updateMovieReview(
             dateWatched: input.dateWatched,
             ratingUser1: input.ratingUser1,
             ratingUser2: input.ratingUser2,
-            textReview: input.textReview.trim(),
+            textReview: resolvedTexts.textReview,
+            textReviewUser1: resolvedTexts.textReviewUser1,
+            textReviewUser2: resolvedTexts.textReviewUser2,
             genres: JSON.stringify(input.genres),
             platform: input.platform?.trim() || null,
             runtime: resolvedRuntime,
@@ -953,11 +1011,7 @@ export async function completeSeriesProgress(
         );
     }
 
-    assert(isNonEmptyString(input.textReview), "Escreva uma avaliação curta.");
-    assert(
-        input.textReview.trim().length <= TEXT_REVIEW_MAX,
-        `A avaliação deve ter no máximo ${TEXT_REVIEW_MAX} caracteres.`
-    );
+    const resolvedTexts = resolveReviewTexts(input);
 
     const checkinDates = progress.checkins.map((c) => c.dateWatched);
     const watchedDates =
@@ -1009,7 +1063,9 @@ export async function completeSeriesProgress(
                 dateWatched,
                 ratingUser1: input.ratingUser1,
                 ratingUser2: input.ratingUser2,
-                textReview: input.textReview.trim(),
+                textReview: resolvedTexts.textReview,
+                textReviewUser1: resolvedTexts.textReviewUser1,
+                textReviewUser2: resolvedTexts.textReviewUser2,
                 genres: progress.genres,
                 platform: input.platform?.trim() || progress.platform,
                 runtime: totalRuntime > 0 ? totalRuntime : null,
@@ -1163,11 +1219,31 @@ function validateImportData(raw: unknown): asserts raw is ExportData {
             );
         }
 
-        assert(isNonEmptyString(review.textReview), `Avaliação vazia em "${review.title}".`);
-        assert(
-            review.textReview.length <= TEXT_REVIEW_MAX,
-            `Avaliação excede ${TEXT_REVIEW_MAX} caracteres em "${review.title}".`
-        );
+        const hasIndividual =
+            isNonEmptyString(review.textReviewUser1) || isNonEmptyString(review.textReviewUser2);
+        if (review.textReviewUser1 !== undefined && review.textReviewUser1 !== null) {
+            assert(typeof review.textReviewUser1 === "string", `Avaliação individual inválida em "${review.title}".`);
+            assert(
+                review.textReviewUser1.length <= TEXT_REVIEW_MAX,
+                `Avaliação individual excede ${TEXT_REVIEW_MAX} caracteres em "${review.title}".`
+            );
+        }
+        if (review.textReviewUser2 !== undefined && review.textReviewUser2 !== null) {
+            assert(typeof review.textReviewUser2 === "string", `Avaliação individual inválida em "${review.title}".`);
+            assert(
+                review.textReviewUser2.length <= TEXT_REVIEW_MAX,
+                `Avaliação individual excede ${TEXT_REVIEW_MAX} caracteres em "${review.title}".`
+            );
+        }
+        if (!hasIndividual) {
+            assert(isNonEmptyString(review.textReview), `Avaliação vazia em "${review.title}".`);
+        }
+        if (typeof review.textReview === "string") {
+            assert(
+                review.textReview.length <= TEXT_REVIEW_MAX,
+                `Avaliação excede ${TEXT_REVIEW_MAX} caracteres em "${review.title}".`
+            );
+        }
 
         validateGenres(review.genres);
 
@@ -1307,7 +1383,9 @@ export async function importData(
                     dateWatched: review.dateWatched,
                     ratingUser1: review.ratingUser1,
                     ratingUser2: review.ratingUser2,
-                    textReview: review.textReview,
+                    textReview: review.textReview || (review.textReviewUser1 ?? review.textReviewUser2 ?? ""),
+                    textReviewUser1: review.textReviewUser1?.trim() || null,
+                    textReviewUser2: review.textReviewUser2?.trim() || null,
                     genres: JSON.stringify(review.genres ?? []),
                     platform: review.platform?.trim() || null,
                     runtime: typeof review.runtime === "number" && review.runtime > 0 ? review.runtime : null,
@@ -1490,7 +1568,9 @@ export async function mergeData(
                     dateWatched: review.dateWatched,
                     ratingUser1: review.ratingUser1,
                     ratingUser2: review.ratingUser2,
-                    textReview: review.textReview,
+                    textReview: review.textReview || (review.textReviewUser1 ?? review.textReviewUser2 ?? ""),
+                    textReviewUser1: review.textReviewUser1?.trim() || null,
+                    textReviewUser2: review.textReviewUser2?.trim() || null,
                     genres: JSON.stringify(review.genres ?? []),
                     platform: review.platform?.trim() || null,
                     runtime: typeof review.runtime === "number" && review.runtime > 0 ? review.runtime : null,
