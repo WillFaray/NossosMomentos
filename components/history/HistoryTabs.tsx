@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
     ArrowDownAZ,
     ArrowUpAZ,
@@ -18,8 +18,10 @@ import {
     X
 } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { normalizeSearchText } from "@/lib/utils";
 import { getEntryDurationMinutes, formatDuration } from "@/lib/runtime";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { HistoryListView } from "./HistoryListView";
 import { HistoryGridView } from "./HistoryGridView";
 import { HistoryCalendarView } from "./HistoryCalendarView";
@@ -50,8 +52,12 @@ const sortOptions: { id: SortOption; label: string; icon: typeof Star }[] = [
     { id: "rating-asc", label: "Nota (menor)", icon: Star }
 ];
 
+const HISTORY_VIEW_STORAGE_KEY = "nossosmomentos:history-view";
+
 export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
     const [activeView, setActiveView] = useState<HistoryView>("list");
+    const [viewInitialized, setViewInitialized] = useState(false);
+    const searchInputRef = useRef<HTMLInputElement>(null);
     const [mediaFilter, setMediaFilter] = useState<HistoryMediaFilter>("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [sortBy, setSortBy] = useState<SortOption>("date-desc");
@@ -63,6 +69,30 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
     const [minRating, setMinRating] = useState<number>(0);
     const [dateFrom, setDateFrom] = useState("");
     const [dateTo, setDateTo] = useState("");
+
+    // Carrega a última aba usada do Histórico no localStorage (seguro para SSR/hydration)
+    useEffect(() => {
+        try {
+            const saved = window.localStorage.getItem(HISTORY_VIEW_STORAGE_KEY);
+            if (saved === "list" || saved === "grid" || saved === "calendar") {
+                setActiveView(saved);
+            }
+        } catch {
+            // ignora caso localStorage não esteja disponível
+        } finally {
+            setViewInitialized(true);
+        }
+    }, []);
+
+    // Persiste a aba ativa do Histórico sempre que o usuário trocar
+    useEffect(() => {
+        if (!viewInitialized) return;
+        try {
+            window.localStorage.setItem(HISTORY_VIEW_STORAGE_KEY, activeView);
+        } catch {
+            // ignora
+        }
+    }, [activeView, viewInitialized]);
 
     // Anos disponíveis nos registros
     const availableYears = useMemo(() => {
@@ -150,9 +180,11 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
             );
         }
 
-        if (searchQuery.trim()) {
-            const query = searchQuery.trim().toLowerCase();
-            result = result.filter((e) => e.movie.title.toLowerCase().includes(query));
+        const normalizedQuery = normalizeSearchText(searchQuery);
+        if (normalizedQuery) {
+            result = result.filter((e) =>
+                normalizeSearchText(e.movie.title).includes(normalizedQuery)
+            );
         }
 
         if (yearFilter !== "all") {
@@ -276,12 +308,39 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
 
     const showToolbar = activeView !== "calendar";
 
+    // Atalho "/" para focar instantaneamente o campo de busca no histórico
+    useEffect(() => {
+        if (!showToolbar) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+
+            const active = document.activeElement as HTMLElement | null;
+            if (
+                active &&
+                (active.tagName === "INPUT" ||
+                    active.tagName === "TEXTAREA" ||
+                    active.tagName === "SELECT" ||
+                    active.isContentEditable)
+            ) {
+                return;
+            }
+            if (document.querySelector('[role="dialog"]')) return;
+
+            e.preventDefault();
+            searchInputRef.current?.focus();
+            searchInputRef.current?.select();
+        };
+
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [showToolbar]);
+
     return (
         <div>
             {/* Tabs + Filtro rápido de Tipo (Todos | Filmes | Séries) + Ano */}
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-                <div className="flex flex-wrap items-center gap-3">
-                    <div className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800/50">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800/70">
                         {tabs.map((tab) => {
                             const Icon = tab.icon;
                             const isActive = activeView === tab.id;
@@ -291,13 +350,13 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                                     type="button"
                                     onClick={() => setActiveView(tab.id)}
                                     className={cn(
-                                        "relative flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200",
+                                        "relative flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-medium transition-all duration-200",
                                         isActive
-                                            ? "bg-white text-gray-900 shadow-sm dark:bg-card-dark dark:text-white"
-                                            : "text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                                            ? "bg-white font-semibold text-indigo-600 shadow-sm dark:bg-card-dark dark:text-indigo-400"
+                                            : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
                                     )}
                                 >
-                                    <Icon size={16} />
+                                    <Icon size={15} />
                                     {tab.label}
                                 </button>
                             );
@@ -305,7 +364,7 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                     </div>
 
                     {/* Filtro Rápido: Todos | Filmes | Séries */}
-                    <div className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800/50">
+                    <div className="inline-flex rounded-xl bg-gray-100 p-1 dark:bg-gray-800/70">
                         {(
                             [
                                 { id: "all", label: "Todos", icon: null },
@@ -323,7 +382,7 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                                     className={cn(
                                         "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
                                         active
-                                            ? "bg-indigo-600 text-white shadow-sm"
+                                            ? "bg-white text-indigo-600 shadow-sm dark:bg-card-dark dark:text-indigo-400"
                                             : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
                                     )}
                                 >
@@ -434,6 +493,7 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                             />
                             <input
+                                ref={searchInputRef}
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -446,7 +506,7 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                                 }
                                 className="w-full rounded-lg border-0 bg-white py-1.5 pl-9 pr-8 text-xs font-medium text-gray-900 shadow-sm ring-1 ring-inset ring-gray-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-gray-800 dark:text-gray-100 dark:ring-gray-700 dark:placeholder:text-gray-500 dark:focus:ring-indigo-500"
                             />
-                            {searchQuery && (
+                            {searchQuery ? (
                                 <button
                                     type="button"
                                     onClick={() => setSearchQuery("")}
@@ -456,6 +516,13 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                                 >
                                     <X size={14} />
                                 </button>
+                            ) : (
+                                <kbd
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-gray-400 sm:inline-block dark:border-gray-700 dark:bg-gray-900 dark:text-gray-500"
+                                >
+                                    /
+                                </kbd>
                             )}
                         </div>
 
@@ -563,6 +630,7 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                                 Gênero
                             </label>
                             <DropdownSelect
+                                id="genreFilter"
                                 ariaLabel="Filtrar por gênero"
                                 className="w-36"
                                 value={genreFilter}
@@ -616,25 +684,31 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                         </div>
 
                         {/* Período */}
-                        <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+                            <span className="shrink-0 text-xs font-medium uppercase tracking-wider text-gray-400 dark:text-gray-500">
                                 Período
                             </span>
-                            <input
-                                type="date"
-                                value={dateFrom}
-                                onChange={(e) => setDateFrom(e.target.value)}
-                                aria-label="Data inicial"
-                                className="rounded-lg border-0 bg-white px-2.5 py-1.5 text-xs text-gray-700 shadow-sm ring-1 ring-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-gray-200 dark:ring-gray-700 [color-scheme:light] dark:[color-scheme:dark]"
-                            />
-                            <span className="text-xs text-gray-400">até</span>
-                            <input
-                                type="date"
-                                value={dateTo}
-                                onChange={(e) => setDateTo(e.target.value)}
-                                aria-label="Data final"
-                                className="rounded-lg border-0 bg-white px-2.5 py-1.5 text-xs text-gray-700 shadow-sm ring-1 ring-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-gray-200 dark:ring-gray-700 [color-scheme:light] dark:[color-scheme:dark]"
-                            />
+                            <div className="flex items-center gap-1.5">
+                                <DatePicker
+                                    value={dateFrom}
+                                    onChange={setDateFrom}
+                                    placeholder="De"
+                                    ariaLabel="Data inicial"
+                                    allowClear
+                                    size="sm"
+                                    className="w-32 sm:w-36"
+                                />
+                                <span className="shrink-0 text-xs text-gray-400">até</span>
+                                <DatePicker
+                                    value={dateTo}
+                                    onChange={setDateTo}
+                                    placeholder="Até"
+                                    ariaLabel="Data final"
+                                    allowClear
+                                    size="sm"
+                                    className="w-32 sm:w-36"
+                                />
+                            </div>
                         </div>
 
                         {/* Limpar filtros */}

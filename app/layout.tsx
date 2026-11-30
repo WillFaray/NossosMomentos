@@ -16,6 +16,9 @@ export const metadata: Metadata = {
     description: "Registre os momentos do casal: filmes e séries assistidos juntos"
 };
 
+// Script inline minimalista para prevenir FOUC (flash de tema errado antes da hidratação)
+const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem("theme");var m=document.querySelector('meta[name="color-scheme"]');var d=s==="dark"||(s!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);if(m)m.content=s==="dark"||s==="light"?s:"light dark";}catch(e){}})();`;
+
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
     const [users, reviews, watchlist, seriesProgress] = await Promise.all([
         getUsers(),
@@ -28,6 +31,10 @@ export default async function RootLayout({ children }: { children: React.ReactNo
 
     return (
         <html lang="pt-BR" suppressHydrationWarning>
+            <head>
+                <meta name="color-scheme" content="light dark" />
+                <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+            </head>
             <body className={inter.className}>
                 <ThemeProvider>
                     <ReviewProvider

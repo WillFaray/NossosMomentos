@@ -21,6 +21,9 @@ import { formatDuration, parseRuntimeInput } from "@/lib/runtime";
 import { ABANDON_REASONS, PLATFORM_OPTIONS } from "@/lib/constants";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Avatar } from "@/components/ui/Avatar";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { DropdownSelect } from "@/components/ui/DropdownSelect";
+import { PosterImage } from "@/components/ui/PosterImage";
 import { StarRatingInput } from "@/components/ui/StarRatingInput";
 import { Toast } from "@/components/ui/Toast";
 import { WatchedDatesPicker } from "@/components/common/WatchedDatesPicker";
@@ -37,6 +40,12 @@ export function AddEntryForm() {
             ? "tv"
             : "movie";
     const urlMode = searchParams.get("mode");
+    const urlSeasonParam = searchParams.get("season");
+    const urlSeasonNum = useMemo(() => {
+        if (!urlSeasonParam) return null;
+        const parsed = Number.parseInt(urlSeasonParam, 10);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+    }, [urlSeasonParam]);
 
     const { addEntry, startSeriesProgress, users, reviews, watchlist, movies } =
         useReviews();
@@ -44,6 +53,7 @@ export function AddEntryForm() {
     const [mediaType, setMediaType] = useState<MediaType>(urlMediaType);
     const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
     const [loadingFromUrl, setLoadingFromUrl] = useState(false);
+    const [loadingMovieDetails, setLoadingMovieDetails] = useState(false);
     const [loadingTvDetails, setLoadingTvDetails] = useState(false);
 
     // Campos de Filme / Comuns
@@ -80,20 +90,57 @@ export function AddEntryForm() {
     const isTv =
         mediaType === "tv" || selectedMovie?.mediaType === "tv";
 
-    // Atualiza duração quando um filme é selecionado
+    // Atualiza duração quando um filme é selecionado (busca detalhes no TMDB se runtime não veio na busca)
     useEffect(() => {
         if (!selectedMovie) {
             setCustomRuntime("");
+            setLoadingMovieDetails(false);
             return;
         }
-        if (selectedMovie.mediaType !== "tv" && mediaType !== "tv") {
-            if (selectedMovie.runtime && selectedMovie.runtime > 0) {
-                setCustomRuntime(String(selectedMovie.runtime));
-            } else {
-                setCustomRuntime("");
-            }
+        if (selectedMovie.mediaType === "tv" || mediaType === "tv") {
+            setLoadingMovieDetails(false);
+            return;
         }
-    }, [selectedMovie, mediaType]);
+
+        if (selectedMovie.runtime && selectedMovie.runtime > 0) {
+            setCustomRuntime(String(selectedMovie.runtime));
+            setLoadingMovieDetails(false);
+            return;
+        }
+
+        let active = true;
+        setCustomRuntime("");
+        setLoadingMovieDetails(true);
+
+        fetch(`/api/movies/${selectedMovie.id}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (!active || !data?.movie) return;
+                const detail: Movie = data.movie;
+                if (detail.runtime && detail.runtime > 0) {
+                    setCustomRuntime(String(detail.runtime));
+                }
+                setSelectedMovie((prev) =>
+                    prev && prev.id === detail.id
+                        ? {
+                              ...prev,
+                              ...detail,
+                              mediaType: "movie"
+                          }
+                        : prev
+                );
+            })
+            .catch(() => {
+                // mantém os dados básicos da busca
+            })
+            .finally(() => {
+                if (active) setLoadingMovieDetails(false);
+            });
+
+        return () => {
+            active = false;
+        };
+    }, [selectedMovie?.id, selectedMovie?.runtime, selectedMovie?.mediaType, mediaType]);
 
     // Busca detalhes completos das temporadas quando uma série de TV é selecionada
     useEffect(() => {
@@ -120,10 +167,16 @@ export function AddEntryForm() {
                 setRuntimePerEpisode(String(epRuntime));
 
                 if (validSeasons.length > 0) {
-                    const first = validSeasons[0];
-                    setSeasonScope(first.season_number);
-                    setTotalEpisodes(first.episode_count);
-                    setEpisodesWatched(first.episode_count);
+                    const matchedUrlSeason =
+                        urlSeasonNum !== null &&
+                        urlTmdbId &&
+                        String(selectedMovie.id) === String(urlTmdbId)
+                            ? validSeasons.find((s) => s.season_number === urlSeasonNum)
+                            : undefined;
+                    const initialSeason = matchedUrlSeason ?? validSeasons[0];
+                    setSeasonScope(initialSeason.season_number);
+                    setTotalEpisodes(initialSeason.episode_count);
+                    setEpisodesWatched(initialSeason.episode_count);
                 } else {
                     const fallbackTotal = detail.numberOfEpisodes || 8;
                     setSeasonScope("complete");
@@ -151,7 +204,7 @@ export function AddEntryForm() {
         return () => {
             active = false;
         };
-    }, [selectedMovie?.id, mediaType]);
+    }, [selectedMovie?.id, mediaType, urlSeasonNum, urlTmdbId]);
 
     // Verifica se o item está na Lista de Interesse (respeitando mediaType)
     const isInWatchlist = useMemo(() => {
@@ -296,7 +349,7 @@ export function AddEntryForm() {
         setErrors([]);
     };
 
-    const resetForm = (msg: string) => {
+    const resetForm = (msg?: string) => {
         setSelectedMovie(null);
         setDateWatched(getTodayDateString());
         setWatchedDates([getTodayDateString()]);
@@ -310,8 +363,10 @@ export function AddEntryForm() {
         setCurrentEpisodeInProgress(0);
         setCustomAbandonReason("");
         setErrors([]);
-        setToastMessage(msg);
-        window.setTimeout(() => setToastMessage(null), 3500);
+        if (msg) {
+            setToastMessage(msg);
+            window.setTimeout(() => setToastMessage(null), 3500);
+        }
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -368,9 +423,7 @@ export function AddEntryForm() {
                     removeFromWatchlist: shouldRemoveFromWatchlist
                 });
 
-                resetForm(
-                    `"${selectedMovie!.title}" adicionada em Assistindo no momento!`
-                );
+                resetForm();
             } catch (error) {
                 console.error("Erro ao iniciar série:", error);
                 setErrors([
@@ -540,7 +593,7 @@ export function AddEntryForm() {
                     )}
                 >
                     <Tv size={16} />
-                    Série de TV
+                    Série
                 </button>
             </div>
 
@@ -562,7 +615,7 @@ export function AddEntryForm() {
                     />
                     <p className="mt-3 text-xs text-gray-400 dark:text-gray-500">
                         Digite pelo menos 2 caracteres para buscar{" "}
-                        {isTv ? "séries de TV" : "filmes"} na base do TMDB.
+                        {isTv ? "séries" : "filmes"} na base do TMDB.
                     </p>
                 </div>
             ) : (
@@ -572,19 +625,15 @@ export function AddEntryForm() {
                         {/* Obra selecionada */}
                         <div className="flex items-start gap-4 rounded-xl bg-gray-50 p-4 dark:bg-gray-800/50">
                             <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-800">
-                                {activePosterPath ? (
-                                    <Image
-                                        src={getPosterUrl(activePosterPath, "w342")}
-                                        alt={selectedMovie.title}
-                                        fill
-                                        sizes="64px"
-                                        className="object-cover"
-                                    />
-                                ) : (
-                                    <span className="flex h-full items-center justify-center text-[10px] text-gray-400">
-                                        Sem capa
-                                    </span>
-                                )}
+                                <PosterImage
+                                    posterPath={activePosterPath}
+                                    alt={selectedMovie.title}
+                                    sizes="64px"
+                                    quality="w342"
+                                    priority
+                                    isTv={isTv}
+                                    compactFallback
+                                />
                             </div>
                             <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -714,38 +763,47 @@ export function AddEntryForm() {
                                         >
                                             Temporada ou Série Completa
                                         </label>
-                                        <select
+                                        <DropdownSelect
                                             id="seasonScopeSelect"
+                                            size="md"
                                             value={String(seasonScope)}
-                                            onChange={(e) => {
-                                                const val = e.target.value;
+                                            disabled={loadingTvDetails}
+                                            options={[
+                                                ...(seasons.length > 0
+                                                    ? seasons.map((s) => ({
+                                                          value: String(s.season_number),
+                                                          label: `${s.name} (${s.episode_count} ${
+                                                              s.episode_count === 1
+                                                                  ? "episódio"
+                                                                  : "episódios"
+                                                          })`
+                                                      }))
+                                                    : typeof seasonScope === "number"
+                                                    ? [
+                                                          {
+                                                              value: String(seasonScope),
+                                                              label: `${seasonScope}ª Temporada`
+                                                          }
+                                                      ]
+                                                    : []),
+                                                {
+                                                    value: "complete",
+                                                    label:
+                                                        (selectedMovie.numberOfSeasons ??
+                                                            seasons.length) === 1
+                                                            ? "Minissérie / Série Completa"
+                                                            : "Série Completa (Todas as temporadas)"
+                                                }
+                                            ]}
+                                            onChange={(val) =>
                                                 handleScopeChange(
                                                     val === "complete"
                                                         ? "complete"
                                                         : Number(val)
-                                                );
-                                            }}
-                                            className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-sm font-medium text-gray-900 shadow-sm focus:border-indigo-500 focus:outline-none dark:border-gray-700 dark:bg-card-dark dark:text-white"
-                                        >
-                                            {seasons.map((s) => (
-                                                <option
-                                                    key={s.season_number}
-                                                    value={s.season_number}
-                                                >
-                                                    {s.name} ({s.episode_count}{" "}
-                                                    {s.episode_count === 1
-                                                        ? "episódio"
-                                                        : "episódios"}
-                                                    )
-                                                </option>
-                                            ))}
-                                            <option value="complete">
-                                                {(selectedMovie.numberOfSeasons ??
-                                                    seasons.length) === 1
-                                                    ? "Minissérie / Série Completa"
-                                                    : "Série Completa (Todas as temporadas)"}
-                                            </option>
-                                        </select>
+                                                )
+                                            }
+                                            ariaLabel="Temporada ou Série Completa"
+                                        />
                                     </div>
 
                                     <div>
@@ -947,14 +1005,11 @@ export function AddEntryForm() {
                                     >
                                         Data assistida
                                     </label>
-                                    <input
+                                    <DatePicker
                                         id="dateWatched"
-                                        type="date"
                                         value={dateWatched}
-                                        onChange={(e) =>
-                                            setDateWatched(e.target.value)
-                                        }
-                                        className="w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-gray-100 dark:ring-gray-700 [color-scheme:light] dark:[color-scheme:dark]"
+                                        onChange={setDateWatched}
+                                        ariaLabel="Data assistida"
                                     />
                                 </div>
 
@@ -970,7 +1025,13 @@ export function AddEntryForm() {
                                             />
                                             Duração
                                         </label>
-                                        {customRuntime &&
+                                        {loadingMovieDetails ? (
+                                            <span className="inline-flex items-center gap-1 text-xs text-indigo-500 dark:text-indigo-400">
+                                                <Loader2 size={12} className="animate-spin" />
+                                                Buscando no TMDB...
+                                            </span>
+                                        ) : (
+                                            customRuntime &&
                                             parseInt(customRuntime, 10) > 0 && (
                                                 <span className="text-xs text-gray-400 dark:text-gray-500">
                                                     {Math.floor(
@@ -993,7 +1054,8 @@ export function AddEntryForm() {
                                                         ? " (versão estendida / corte do diretor)"
                                                         : ""}
                                                 </span>
-                                            )}
+                                            )
+                                        )}
                                     </div>
                                     <div className="relative">
                                         <input

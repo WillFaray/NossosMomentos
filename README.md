@@ -20,7 +20,7 @@ Diário compartilhado de **filmes e séries** para **duas pessoas**, com busca i
 
 - **📖 Diário & Histórico Unificado**:
   - Filtro rápido de tipo: **Todos | Filmes | Séries**.
-  - 3 modos de visualização: **Diário** (lista), **Obras** (grade) e **Calendário** (com sessões e episódios).
+  - 3 modos de visualização: **Diário** (lista), **Galeria** (grade) e **Calendário** (com sessões e episódios).
   - Busca textual por título, filtros por quem indicou, gênero, plataforma, nota mínima e período.
   - Indicador de **Re-watch** e cálculo unificado de **Tempo juntos** (duração de filmes + episódios × duração).
 
@@ -63,8 +63,8 @@ Diário compartilhado de **filmes e séries** para **duas pessoas**, com busca i
 
 ### 1. Clone o repositório
 ```bash
-git clone https://github.com/WillFaray/NossosFilmes.git
-cd NossosFilmes
+git clone https://github.com/WillFaray/NossosMomentos.git
+cd NossosMomentos
 ```
 
 ### 2. Instale as dependências

@@ -8,17 +8,19 @@ import {
     FlagOff,
     Loader2,
     Pencil,
+    PlayCircle,
     RotateCcw,
     Trash2,
     Tv,
     UserCheck
 } from "lucide-react";
-import Image from "next/image";
+import Link from "next/link";
 import type { HistoryEntry, User } from "@/types";
-import { formatDate, getPosterUrl } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import { formatDuration, getEntryDurationMinutes } from "@/lib/runtime";
 import { Avatar } from "@/components/ui/Avatar";
 import { Modal } from "@/components/ui/Modal";
+import { PosterImage } from "@/components/ui/PosterImage";
 import { StarRating } from "@/components/ui/StarRating";
 import { EditReviewModal } from "./EditReviewModal";
 import type { EntryInput } from "@/components/reviews/ReviewProvider";
@@ -103,19 +105,14 @@ export function ReviewDetailModal({
                         {/* Poster em proporção 2:3 real sem corte lateral */}
                         <div className="flex shrink-0 flex-col items-center justify-start bg-gray-50/80 p-5 pb-0 sm:w-52 sm:p-6 sm:pr-2 dark:bg-white/[0.02]">
                             <div className="relative aspect-[2/3] w-36 overflow-hidden rounded-2xl bg-gray-200 shadow-md ring-1 ring-gray-200/80 sm:w-full dark:bg-gray-800 dark:ring-gray-700">
-                                {entry.movie.poster_path ? (
-                                    <Image
-                                        src={getPosterUrl(entry.movie.poster_path, "w342")}
-                                        alt={entry.movie.title}
-                                        fill
-                                        sizes="180px"
-                                        className="object-cover"
-                                    />
-                                ) : (
-                                    <div className="flex h-full items-center justify-center bg-gray-100 text-sm text-gray-400 dark:bg-gray-800">
-                                        Sem capa
-                                    </div>
-                                )}
+                                <PosterImage
+                                    posterPath={entry.movie.poster_path}
+                                    alt={entry.movie.title}
+                                    sizes="180px"
+                                    quality="w342"
+                                    priority
+                                    isTv={isTv}
+                                />
                             </div>
                         </div>
 
@@ -267,7 +264,7 @@ export function ReviewDetailModal({
                             </div>
 
                             {/* Ações */}
-                            <div className="mt-5 flex items-center justify-end gap-2 border-t border-gray-100 pt-4 dark:border-gray-800">
+                            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-4 dark:border-gray-800">
                                 {confirmDelete ? (
                                     <>
                                         <span className="mr-auto text-sm text-gray-600 dark:text-gray-300">
@@ -301,6 +298,31 @@ export function ReviewDetailModal({
                                     </>
                                 ) : (
                                     <>
+                                        {!isTv ? (
+                                            <Link
+                                                href={`/adicionar?tmdbId=${entry.movie.id}`}
+                                                onClick={onClose}
+                                                className="mr-auto inline-flex items-center gap-1.5 rounded-lg bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 transition-colors hover:bg-purple-100 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:bg-purple-500/20"
+                                                title="Registrar uma nova sessão deste filme"
+                                            >
+                                                <RotateCcw size={13} />
+                                                Re-assistir
+                                            </Link>
+                                        ) : (
+                                            !isAbandoned &&
+                                            typeof entry.review.seasonNumber === "number" &&
+                                            entry.review.seasonNumber > 0 && (
+                                                <Link
+                                                    href={`/adicionar?tmdbId=${entry.movie.id}&mediaType=tv&mode=watching&season=${entry.review.seasonNumber + 1}`}
+                                                    onClick={onClose}
+                                                    className="mr-auto inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
+                                                    title={`Iniciar a ${entry.review.seasonNumber + 1}ª temporada`}
+                                                >
+                                                    <PlayCircle size={13} />
+                                                    Próxima temp.
+                                                </Link>
+                                            )
+                                        )}
                                         <button
                                             type="button"
                                             onClick={() => setEditOpen(true)}

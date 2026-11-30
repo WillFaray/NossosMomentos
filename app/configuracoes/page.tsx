@@ -356,7 +356,7 @@ export default function SettingsPage() {
                             type="button"
                             onClick={handleExport}
                             disabled={exporting}
-                            className="mt-5 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="mt-5 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/80 transition-colors hover:bg-indigo-100 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/30 dark:hover:bg-indigo-500/25"
                         >
                             {exporting ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
                             {exporting ? "Exportando..." : "Baixar JSON"}
@@ -376,7 +376,7 @@ export default function SettingsPage() {
                             type="button"
                             onClick={handleBackup}
                             disabled={backingUp}
-                            className="mt-5 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-purple-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-purple-500 disabled:cursor-not-allowed disabled:opacity-60"
+                            className="mt-5 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-800 ring-1 ring-inset ring-gray-200 transition-colors hover:bg-gray-200/80 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-700 dark:hover:bg-gray-700"
                         >
                             {backingUp ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
                             {backingUp ? "Gerando..." : "Baixar .db"}
@@ -403,7 +403,7 @@ export default function SettingsPage() {
                             type="button"
                             onClick={() => fileInputRef.current?.click()}
                             disabled={importing}
-                            className="mt-5 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-amber-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-amber-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-amber-600 dark:hover:bg-amber-500"
+                            className="mt-5 inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 ring-1 ring-inset ring-amber-300/80 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30 dark:hover:bg-amber-500/25"
                         >
                             {importing ? <Loader2 size={16} className="animate-spin" /> : <Upload size={16} />}
                             {importing ? "Importando..." : "Selecionar arquivo JSON"}

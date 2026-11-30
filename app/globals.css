@@ -3,11 +3,16 @@
 @tailwind utilities;
 
 :root {
-    color-scheme: light;
+    color-scheme: light dark;
 }
 
+:root:has(> head > meta[name="color-scheme"][content="dark"]),
 .dark {
     color-scheme: dark;
+}
+
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
 }
 
 /* Fundo cinematográfico: preto profundo com gradiente sutil de vinheta */
@@ -44,7 +49,33 @@ body {
     }
 
     .text-gold-gradient {
-        @apply bg-gradient-to-r from-gold-300 via-gold-400 to-gold-500 bg-clip-text text-transparent;
+        @apply bg-gradient-to-r from-amber-700 via-amber-600 to-yellow-700 bg-clip-text text-transparent dark:from-gold-300 dark:via-gold-400 dark:to-gold-500;
+    }
+
+    /* Ações de card reveladas no hover (mouse), no foco de teclado e sempre visíveis em dispositivos touch */
+    .card-hover-action {
+        opacity: 0;
+        transition: opacity 200ms ease-out, background-color 150ms ease-out;
+    }
+
+    .group:hover .card-hover-action,
+    .group:focus-within .card-hover-action,
+    .card-hover-action:focus-visible {
+        opacity: 1;
+    }
+
+    @media (hover: none) {
+        .card-hover-action {
+            opacity: 1;
+        }
+    }
+
+    @media (forced-colors: active) {
+        .text-gold-gradient {
+            background: none;
+            color: CanvasText;
+            -webkit-text-fill-color: CanvasText;
+        }
     }
 }
 

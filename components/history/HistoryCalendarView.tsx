@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, RotateCcw, Tv } from "lucide-react";
 import Image from "next/image";
 import type { CalendarSessionItem, HistoryEntry, User } from "@/types";
 import { formatDate, getPosterUrl } from "@/lib/utils";
 import { useReviews } from "@/components/reviews/ReviewProvider";
+import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { ReviewDetailModal } from "./ReviewDetailModal";
 import { CheckInDetailModal } from "@/components/in-progress/CheckInDetailModal";
 
@@ -114,9 +115,9 @@ export function HistoryCalendarView({
         );
     }, [entries, selectedEntry]);
 
-    // Anos disponíveis nas avaliações + check-ins + ano atual
+    // Anos disponíveis nas avaliações + check-ins + ano atual e ano exibido
     const availableYears = useMemo(() => {
-        const yearSet = new Set<number>([today.getFullYear()]);
+        const yearSet = new Set<number>([today.getFullYear(), viewYear]);
         entries.forEach((e) => {
             const y = Number(e.review.dateWatched.slice(0, 4));
             if (!isNaN(y) && y > 1900) yearSet.add(y);
@@ -126,7 +127,17 @@ export function HistoryCalendarView({
             if (!isNaN(y) && y > 1900) yearSet.add(y);
         });
         return Array.from(yearSet).sort((a, b) => b - a);
-    }, [entries, checkinSessions, today]);
+    }, [entries, checkinSessions, today, viewYear]);
+
+    const monthOptions = useMemo(
+        () => MONTHS.map((label, value) => ({ value, label })),
+        []
+    );
+
+    const yearOptions = useMemo(
+        () => availableYears.map((year) => ({ value: year, label: String(year) })),
+        [availableYears]
+    );
 
     // Agrupa tanto reviews quanto check-ins de séries por data (YYYY-MM-DD)
     const itemsByDate = useMemo(() => {
@@ -249,11 +260,40 @@ export function HistoryCalendarView({
         return result;
     }, [viewYear, viewMonth, itemsByDate]);
 
-    const changeMonth = (delta: number) => {
-        const newDate = new Date(viewYear, viewMonth + delta, 1);
-        setViewYear(newDate.getFullYear());
-        setViewMonth(newDate.getMonth());
-    };
+    const changeMonth = useCallback(
+        (delta: number) => {
+            const newDate = new Date(viewYear, viewMonth + delta, 1);
+            setViewYear(newDate.getFullYear());
+            setViewMonth(newDate.getMonth());
+        },
+        [viewYear, viewMonth]
+    );
+
+    // Atalhos de teclado ← e → para navegar entre meses
+    useEffect(() => {
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+            if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+
+            const active = document.activeElement as HTMLElement | null;
+            if (
+                active &&
+                (active.tagName === "INPUT" ||
+                    active.tagName === "TEXTAREA" ||
+                    active.tagName === "SELECT" ||
+                    active.isContentEditable)
+            ) {
+                return;
+            }
+            if (document.querySelector('[role="dialog"], [role="listbox"]')) return;
+
+            e.preventDefault();
+            changeMonth(e.key === "ArrowLeft" ? -1 : 1);
+        };
+
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [changeMonth]);
 
     const isCurrentMonth = (date: Date) => date.getMonth() === viewMonth;
     const isToday = (date: Date) =>
@@ -274,31 +314,21 @@ export function HistoryCalendarView({
             {/* Cabeçalho do calendário com seletor rápido de Mês/Ano */}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                    <select
+                    <DropdownSelect
                         value={viewMonth}
-                        onChange={(e) => setViewMonth(Number(e.target.value))}
-                        aria-label="Selecionar mês"
-                        className="rounded-xl border-0 bg-white px-3 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-white dark:ring-gray-800"
-                    >
-                        {MONTHS.map((m, idx) => (
-                            <option key={m} value={idx}>
-                                {m}
-                            </option>
-                        ))}
-                    </select>
+                        options={monthOptions}
+                        onChange={setViewMonth}
+                        ariaLabel="Selecionar mês"
+                        className="min-w-[132px]"
+                    />
 
-                    <select
+                    <DropdownSelect
                         value={viewYear}
-                        onChange={(e) => setViewYear(Number(e.target.value))}
-                        aria-label="Selecionar ano"
-                        className="rounded-xl border-0 bg-white px-3 py-1.5 text-sm font-semibold text-gray-900 shadow-sm ring-1 ring-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-white dark:ring-gray-800"
-                    >
-                        {availableYears.map((y) => (
-                            <option key={y} value={y}>
-                                {y}
-                            </option>
-                        ))}
-                    </select>
+                        options={yearOptions}
+                        onChange={setViewYear}
+                        ariaLabel="Selecionar ano"
+                        className="min-w-[88px]"
+                    />
 
                     <span className="ml-1 rounded-full bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
                         {currentMonthCount}{" "}
@@ -312,6 +342,7 @@ export function HistoryCalendarView({
                         onClick={() => changeMonth(-1)}
                         className="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
                         aria-label="Mês anterior"
+                        title="Mês anterior (←)"
                     >
                         <ChevronLeft size={18} />
                     </button>
@@ -330,6 +361,7 @@ export function HistoryCalendarView({
                         onClick={() => changeMonth(1)}
                         className="rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
                         aria-label="Próximo mês"
+                        title="Próximo mês (→)"
                     >
                         <ChevronRight size={18} />
                     </button>

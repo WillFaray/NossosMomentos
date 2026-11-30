@@ -2,9 +2,8 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Film, Loader2, Search, Tv } from "lucide-react";
-import Image from "next/image";
 import type { MediaType, Movie } from "@/types";
-import { getPosterUrl } from "@/lib/utils";
+import { PosterImage } from "@/components/ui/PosterImage";
 
 interface MovieSearchProps {
     onSelect: (movie: Movie) => void;
@@ -102,7 +101,7 @@ export function MovieSearch({ onSelect, mediaType = "movie" }: MovieSearchProps)
                 htmlFor={searchInputId}
                 className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-200"
             >
-                {isTv ? "Buscar série de TV" : "Buscar filme"}
+                {isTv ? "Buscar série" : "Buscar filme"}
             </label>
             <div className="relative">
                 <Search
@@ -146,19 +145,14 @@ export function MovieSearch({ onSelect, mediaType = "movie" }: MovieSearchProps)
                                     className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-gray-50 dark:hover:bg-gray-800"
                                 >
                                     <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-md bg-gray-200 dark:bg-gray-800">
-                                        {movie.poster_path ? (
-                                            <Image
-                                                src={getPosterUrl(movie.poster_path, "w342")}
-                                                alt={movie.title}
-                                                fill
-                                                sizes="40px"
-                                                className="object-cover"
-                                            />
-                                        ) : (
-                                            <span className="flex h-full items-center justify-center text-[10px] text-gray-400">
-                                                Sem capa
-                                            </span>
-                                        )}
+                                        <PosterImage
+                                            posterPath={movie.poster_path}
+                                            alt={movie.title}
+                                            sizes="40px"
+                                            quality="w185"
+                                            isTv={isTv}
+                                            compactFallback
+                                        />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2">

@@ -4,6 +4,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Sparkles, Trash2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatDate, getTodayDateString } from "@/lib/utils";
+import { DatePicker } from "@/components/ui/DatePicker";
 
 interface WatchedDatesPickerProps {
     selectedDates: string[];
@@ -162,34 +163,38 @@ export function WatchedDatesPicker({
 
             {showRangeShortcut && (
                 <div className="flex flex-wrap items-end gap-2 rounded-xl bg-white p-3 shadow-sm ring-1 ring-gray-200 dark:bg-gray-800/80 dark:ring-gray-700">
-                    <div className="flex-1 min-w-[130px]">
+                    <div className="flex-1 min-w-[140px]">
                         <label
                             htmlFor={rangeStartId}
                             className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300"
                         >
                             Data de início
                         </label>
-                        <input
+                        <DatePicker
                             id={rangeStartId}
-                            type="date"
                             value={rangeStart}
-                            onChange={(e) => setRangeStart(e.target.value)}
-                            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-900 focus:border-indigo-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                            onChange={setRangeStart}
+                            placeholder="Início"
+                            ariaLabel="Data de início"
+                            allowClear
+                            size="sm"
                         />
                     </div>
-                    <div className="flex-1 min-w-[130px]">
+                    <div className="flex-1 min-w-[140px]">
                         <label
                             htmlFor={rangeEndId}
                             className="mb-1 block text-[11px] font-medium text-gray-600 dark:text-gray-300"
                         >
                             Data de término
                         </label>
-                        <input
+                        <DatePicker
                             id={rangeEndId}
-                            type="date"
                             value={rangeEnd}
-                            onChange={(e) => setRangeEnd(e.target.value)}
-                            className="w-full rounded-lg border border-gray-200 bg-gray-50 px-2.5 py-1.5 text-xs text-gray-900 focus:border-indigo-500 focus:outline-none dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+                            onChange={setRangeEnd}
+                            placeholder="Término"
+                            ariaLabel="Data de término"
+                            allowClear
+                            size="sm"
                         />
                     </div>
                     <button

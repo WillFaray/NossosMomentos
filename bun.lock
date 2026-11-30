@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "nossosfilmes",
+      "name": "nossosmomentos",
       "dependencies": {
         "@prisma/adapter-better-sqlite3": "^7.9.1",
         "@prisma/client": "^7.9.1",

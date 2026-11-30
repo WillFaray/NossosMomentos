@@ -278,6 +278,9 @@ export default function ProfilesPage() {
                     </span>
                     Perfis
                 </h1>
+                <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
+                    Compare avaliações, afinidade e estatísticas da dupla.
+                </p>
             </div>
 
             {/* Cards dos Perfis Individuais */}
@@ -790,7 +793,13 @@ export default function ProfilesPage() {
                                     <p className="mt-1.5 text-base font-bold text-indigo-600 dark:text-indigo-400">
                                         {count}{" "}
                                         <span className="text-[11px] font-normal text-gray-500 dark:text-gray-400">
-                                            {count === 1 ? "filme" : "filmes"}
+                                            {topCoupleSeries.length > 0
+                                                ? count === 1
+                                                    ? "título"
+                                                    : "títulos"
+                                                : count === 1
+                                                ? "filme"
+                                                : "filmes"}
                                         </span>
                                     </p>
                                 </div>

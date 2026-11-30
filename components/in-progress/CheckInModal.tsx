@@ -5,6 +5,7 @@ import { CalendarCheck, CheckCircle2, PartyPopper, Sparkles, Tv } from "lucide-r
 import type { DbSeriesCheckin, DbSeriesProgressWithCheckins } from "@/types";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Modal } from "@/components/ui/Modal";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { getTodayDateString } from "@/lib/utils";
 import { cn } from "@/lib/cn";
 
@@ -323,16 +324,14 @@ export function CheckInModal({
                             >
                                 Data da sessão
                             </label>
-                            <input
+                            <DatePicker
                                 id={dateInputId}
-                                name="dateWatched"
-                                type="date"
                                 value={dateWatched}
-                                onChange={(e) => {
-                                    setDateWatched(e.target.value);
+                                onChange={(nextDate) => {
+                                    setDateWatched(nextDate);
                                     if (errorMessage) setErrorMessage(null);
                                 }}
-                                className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3.5 py-2.5 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 dark:border-gray-700 dark:bg-gray-800/80 dark:text-white"
+                                ariaLabel="Data da sessão"
                             />
                         </div>
 

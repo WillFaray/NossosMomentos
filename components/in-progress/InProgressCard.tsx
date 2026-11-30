@@ -6,12 +6,14 @@ import {
     CalendarCheck,
     CheckCircle2,
     FlagOff,
+    Loader2,
+    Plus,
     Trash2,
     Tv
 } from "lucide-react";
 import type { DbSeriesProgressWithCheckins } from "@/types";
 import { useReviews } from "@/components/reviews/ReviewProvider";
-import { formatDate, getPosterUrl } from "@/lib/utils";
+import { formatDate, getPosterUrl, getTodayDateString } from "@/lib/utils";
 
 interface InProgressCardProps {
     series: DbSeriesProgressWithCheckins;
@@ -26,16 +28,47 @@ export function InProgressCard({
     onOpenComplete,
     onOpenAbandon
 }: InProgressCardProps) {
-    const { cancelSeriesProgress } = useReviews();
+    const { cancelSeriesProgress, checkinSeries } = useReviews();
     const progressLabelId = useId();
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [quickSaving, setQuickSaving] = useState(false);
 
     const total = Math.max(1, series.totalEpisodes);
     const current = Math.min(total, Math.max(0, series.currentEpisode));
     const percent = Math.round((current / total) * 100);
     const isFinished = current >= total;
+    const nextEp = Math.min(total, current + 1);
     const lastCheckin = series.checkins[0] ?? null;
+
+    const handleQuickPlusOne = async () => {
+        if (quickSaving || isFinished) return;
+        setQuickSaving(true);
+        try {
+            const seasonCode = `S${String(series.seasonNumber).padStart(2, "0")}`;
+            const saved = await checkinSeries({
+                seriesProgressId: series.id,
+                dateWatched: getTodayDateString(),
+                episodeStart: nextEp,
+                episodeEnd: nextEp,
+                episodeTag: `${seasonCode} • Ep ${nextEp}`
+            });
+            if (nextEp >= total) {
+                onOpenComplete({
+                    ...series,
+                    currentEpisode: total,
+                    checkins: [
+                        saved,
+                        ...series.checkins.filter((c) => c.id !== saved.id)
+                    ]
+                });
+            }
+        } catch {
+            // Erro já notificado via Toast no ReviewProvider
+        } finally {
+            setQuickSaving(false);
+        }
+    };
 
     const handleSilentDelete = async () => {
         if (deleting) return;
@@ -121,14 +154,30 @@ export function InProgressCard({
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
                 <div className="flex flex-wrap items-center gap-2">
                     {!isFinished && (
-                        <button
-                            type="button"
-                            onClick={() => onOpenCheckIn(series)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500"
-                        >
-                            <CalendarCheck size={14} />
-                            Assistimos hoje
-                        </button>
+                        <>
+                            <button
+                                type="button"
+                                disabled={quickSaving}
+                                onClick={handleQuickPlusOne}
+                                title={`Registrar Ep ${nextEp} hoje em 1 clique`}
+                                className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 disabled:opacity-60"
+                            >
+                                {quickSaving ? (
+                                    <Loader2 size={13} className="animate-spin" />
+                                ) : (
+                                    <Plus size={13} />
+                                )}
+                                1 ep
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onOpenCheckIn(series)}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
+                            >
+                                <CalendarCheck size={14} />
+                                Assistimos hoje
+                            </button>
+                        </>
                     )}
 
                     <button

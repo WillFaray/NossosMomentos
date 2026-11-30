@@ -10,7 +10,7 @@ import { StarRatingInput } from "@/components/ui/StarRatingInput";
 import { WatchedDatesPicker } from "@/components/common/WatchedDatesPicker";
 import { formatDuration, parseRuntimeInput } from "@/lib/runtime";
 import { TV_PLATFORM_OPTIONS } from "@/lib/constants";
-import { getTodayDateString } from "@/lib/utils";
+import { getMediaKey, getTodayDateString } from "@/lib/utils";
 import { cn } from "@/lib/cn";
 
 interface CompleteSeriesModalProps {
@@ -24,10 +24,11 @@ export function CompleteSeriesModal({
     onClose,
     series
 }: CompleteSeriesModalProps) {
-    const { users, completeSeries } = useReviews();
+    const { users, watchlist, completeSeries } = useReviews();
     const headingId = useId();
     const runtimeInputId = useId();
     const reviewTextareaId = useId();
+    const removeWlCheckboxId = useId();
 
     const [ratingUser1, setRatingUser1] = useState(0);
     const [ratingUser2, setRatingUser2] = useState(0);
@@ -36,6 +37,7 @@ export function CompleteSeriesModal({
     const [runtimePerEpisode, setRuntimePerEpisode] = useState("45");
     const [recommendedBy, setRecommendedBy] = useState(users[0]?.id ?? "");
     const [watchedDates, setWatchedDates] = useState<string[]>([]);
+    const [removeFromWl, setRemoveFromWl] = useState(false);
     const [saving, setSaving] = useState(false);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -56,6 +58,7 @@ export function CompleteSeriesModal({
                 ? fromCheckins
                 : [getTodayDateString()]
         );
+        setRemoveFromWl(false);
         setErrorMessage(null);
         setSaving(false);
     }, [open, series, users]);
@@ -64,6 +67,12 @@ export function CompleteSeriesModal({
         () => parseRuntimeInput(runtimePerEpisode, series?.runtimePerEpisode || 45),
         [runtimePerEpisode, series]
     );
+
+    const isInWatchlist = useMemo(() => {
+        if (!series) return false;
+        const targetKey = getMediaKey(series.tmdbId, "tv");
+        return watchlist.some((w) => getMediaKey(w.id, w.mediaType) === targetKey);
+    }, [series, watchlist]);
 
     if (!series || users.length < 2) return null;
 
@@ -100,7 +109,8 @@ export function CompleteSeriesModal({
                 dateWatched: sorted[sorted.length - 1],
                 runtimePerEpisode: parsedEpRuntime,
                 totalEpisodes: series.totalEpisodes,
-                episodesWatched: series.totalEpisodes
+                episodesWatched: series.totalEpisodes,
+                removeFromWatchlist: isInWatchlist && removeFromWl
             });
             onClose();
         } catch (err) {
@@ -277,6 +287,24 @@ export function CompleteSeriesModal({
                             })}
                         </div>
                     </div>
+
+                    {isInWatchlist && (
+                        <div className="flex items-center gap-2 rounded-xl bg-indigo-50/70 px-3.5 py-2.5 dark:bg-indigo-500/10">
+                            <input
+                                id={removeWlCheckboxId}
+                                type="checkbox"
+                                checked={removeFromWl}
+                                onChange={(e) => setRemoveFromWl(e.target.checked)}
+                                className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                            />
+                            <label
+                                htmlFor={removeWlCheckboxId}
+                                className="text-xs font-medium text-gray-700 dark:text-gray-200"
+                            >
+                                Remover da Lista de Interesse ao concluir (desmarque se houver mais temporadas)
+                            </label>
+                        </div>
+                    )}
 
                     {errorMessage && (
                         <p

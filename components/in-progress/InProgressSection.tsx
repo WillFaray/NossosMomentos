@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import Image from "next/image";
 import { Loader2, Plus, Search, Tv } from "lucide-react";
 import type { DbSeriesProgressWithCheckins, Movie, TvSeason } from "@/types";
 import { useReviews } from "@/components/reviews/ReviewProvider";
+import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { Modal } from "@/components/ui/Modal";
-import { getMediaKey, getPosterUrl } from "@/lib/utils";
+import { PosterImage } from "@/components/ui/PosterImage";
+import { getMediaKey } from "@/lib/utils";
 import { TV_PLATFORM_OPTIONS } from "@/lib/constants";
 import { cn } from "@/lib/cn";
 import { InProgressCard } from "./InProgressCard";
@@ -173,61 +174,76 @@ export function InProgressSection() {
     );
 
     return (
-        <section aria-label="Assistindo no momento" className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
-                        <Tv size={18} />
-                    </span>
-                    <div>
-                        <div className="flex items-center gap-2">
-                            <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+        <section aria-label="Assistindo no momento" className="space-y-3">
+            {seriesProgress.length > 0 ? (
+                <>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                                <Tv size={18} />
+                            </span>
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+                                        Assistindo no momento
+                                    </h2>
+                                    <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+                                        {seriesProgress.length}{" "}
+                                        {seriesProgress.length === 1 ? "ativa" : "ativas"}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-gray-500 dark:text-gray-400">
+                                    Acompanhem as temporadas em andamento e registrem os episódios vistos hoje
+                                </p>
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            onClick={() => setStartOpen(true)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500"
+                        >
+                            <Plus size={15} />
+                            Iniciar série
+                        </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        {seriesProgress.map((item) => (
+                            <InProgressCard
+                                key={item.id}
+                                series={item}
+                                onOpenCheckIn={(s) => setCheckInTarget(s)}
+                                onOpenComplete={(s) => setCompleteTarget(s)}
+                                onOpenAbandon={(s) => setAbandonTarget(s)}
+                            />
+                        ))}
+                    </div>
+                </>
+            ) : (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-gray-200/90 bg-white/70 px-4 py-3 dark:border-gray-800 dark:bg-card-dark/60">
+                    <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-400">
+                            <Tv size={16} />
+                        </span>
+                        <div className="min-w-0">
+                            <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
                                 Assistindo no momento
                             </h2>
-                            {seriesProgress.length > 0 && (
-                                <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
-                                    {seriesProgress.length}{" "}
-                                    {seriesProgress.length === 1 ? "ativa" : "ativas"}
-                                </span>
-                            )}
+                            <p className="text-xs text-gray-500 dark:text-gray-400">
+                                Nenhuma série em andamento — inicie uma maratona para fazer check-in no Calendário.
+                            </p>
                         </div>
-                        <p className="text-xs text-gray-500 dark:text-gray-400">
-                            Acompanhem as temporadas em andamento e registrem os episódios vistos hoje
-                        </p>
                     </div>
-                </div>
 
-                <button
-                    type="button"
-                    onClick={() => setStartOpen(true)}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500"
-                >
-                    <Plus size={15} />
-                    Iniciar série
-                </button>
-            </div>
-
-            {seriesProgress.length > 0 ? (
-                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                    {seriesProgress.map((item) => (
-                        <InProgressCard
-                            key={item.id}
-                            series={item}
-                            onOpenCheckIn={(s) => setCheckInTarget(s)}
-                            onOpenComplete={(s) => setCompleteTarget(s)}
-                            onOpenAbandon={(s) => setAbandonTarget(s)}
-                        />
-                    ))}
-                </div>
-            ) : (
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-dashed border-gray-200 bg-white/60 px-5 py-3.5 dark:border-gray-800 dark:bg-card-dark/50">
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                        Nenhuma série em andamento no momento. Usem o botão{" "}
-                        <strong className="font-semibold text-gray-700 dark:text-gray-300">
-                            + Iniciar série
-                        </strong>{" "}
-                        acima quando começarem uma nova maratona para fazer check-in rápido no Calendário!
-                    </p>
+                    <button
+                        type="button"
+                        onClick={() => setStartOpen(true)}
+                        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500"
+                    >
+                        <Plus size={14} />
+                        Iniciar série
+                    </button>
                 </div>
             )}
 
@@ -302,18 +318,14 @@ export function InProgressSection() {
                                                 className="flex w-full items-center gap-3 p-2.5 text-left transition-colors hover:bg-gray-50 dark:hover:bg-gray-800"
                                             >
                                                 <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800">
-                                                    {item.poster_path ? (
-                                                        <Image
-                                                            src={getPosterUrl(
-                                                                item.poster_path,
-                                                                "w342"
-                                                            )}
-                                                            alt={item.title}
-                                                            fill
-                                                            sizes="40px"
-                                                            className="object-cover"
-                                                        />
-                                                    ) : null}
+                                                    <PosterImage
+                                                        posterPath={item.poster_path}
+                                                        alt={item.title || item.name || "Série"}
+                                                        sizes="40px"
+                                                        quality="w185"
+                                                        isTv
+                                                        compactFallback
+                                                    />
                                                 </div>
                                                 <div className="min-w-0 flex-1">
                                                     <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
@@ -338,18 +350,15 @@ export function InProgressSection() {
                             <div className="flex items-center justify-between rounded-xl bg-gray-50 p-3 dark:bg-gray-800/60">
                                 <div className="flex items-center gap-3">
                                     <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-700">
-                                        {selectedTv.poster_path && (
-                                            <Image
-                                                src={getPosterUrl(
-                                                    selectedTv.poster_path,
-                                                    "w342"
-                                                )}
-                                                alt={selectedTv.title}
-                                                fill
-                                                sizes="40px"
-                                                className="object-cover"
-                                            />
-                                        )}
+                                        <PosterImage
+                                            posterPath={selectedTv.poster_path}
+                                            alt={selectedTv.title || selectedTv.name || "Série"}
+                                            sizes="40px"
+                                            quality="w185"
+                                            priority
+                                            isTv
+                                            compactFallback
+                                        />
                                     </div>
                                     <div>
                                         <p className="text-sm font-bold text-gray-900 dark:text-white">
@@ -380,23 +389,17 @@ export function InProgressSection() {
                                         Temporada
                                     </label>
                                     {seasons.length > 0 ? (
-                                        <select
+                                        <DropdownSelect
                                             id={seasonSelectId}
+                                            size="md"
                                             value={selectedSeasonNum}
-                                            onChange={(e) =>
-                                                handleSeasonChange(Number(e.target.value))
-                                            }
-                                            className="w-full rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-                                        >
-                                            {seasons.map((s) => (
-                                                <option
-                                                    key={s.season_number}
-                                                    value={s.season_number}
-                                                >
-                                                    {s.name} ({s.episode_count} eps)
-                                                </option>
-                                            ))}
-                                        </select>
+                                            options={seasons.map((s) => ({
+                                                value: s.season_number,
+                                                label: `${s.name} (${s.episode_count} eps)`
+                                            }))}
+                                            onChange={handleSeasonChange}
+                                            ariaLabel="Temporada"
+                                        />
                                     ) : (
                                         <input
                                             id={seasonSelectId}

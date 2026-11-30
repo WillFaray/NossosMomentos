@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import { Check, Clock, ExternalLink, Film, Loader2, PlayCircle, Trash2, Tv } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import type { MediaType, Movie, User } from "@/types";
-import { getPosterUrl } from "@/lib/utils";
 import { Avatar } from "@/components/ui/Avatar";
 import { Modal } from "@/components/ui/Modal";
+import { PosterImage } from "@/components/ui/PosterImage";
 
 interface WatchlistDetailModalProps {
     open: boolean;
@@ -59,19 +58,14 @@ export function WatchlistDetailModal({
                 <div className="flex flex-col gap-6 sm:flex-row">
                     {/* Poster */}
                     <div className="relative mx-auto aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-xl bg-gray-200 shadow-md ring-1 ring-gray-200/80 dark:bg-gray-800 dark:ring-gray-700 sm:mx-0">
-                        {movie.poster_path ? (
-                            <Image
-                                src={getPosterUrl(movie.poster_path, "w342")}
-                                alt={movie.title}
-                                fill
-                                sizes="160px"
-                                className="object-cover"
-                            />
-                        ) : (
-                            <span className="flex h-full items-center justify-center p-2 text-center text-xs text-gray-400">
-                                Sem capa
-                            </span>
-                        )}
+                        <PosterImage
+                            posterPath={movie.poster_path}
+                            alt={movie.title}
+                            sizes="160px"
+                            quality="w342"
+                            priority
+                            isTv={isTv}
+                        />
                     </div>
 
                     {/* Detalhes */}
@@ -81,7 +75,7 @@ export function WatchlistDetailModal({
                                 <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
                                     <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
                                         {isTv ? <Tv size={11} /> : <Film size={11} />}
-                                        {isTv ? "Série de TV" : "Filme"}
+                                        {isTv ? "Série" : "Filme"}
                                     </span>
                                     {isTv && movie.numberOfSeasons && (
                                         <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">

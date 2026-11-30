@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Check, Clock, Loader2, PlayCircle, PlusCircle, Trash2, Tv, X } from "lucide-react";
 import type { Movie, User } from "@/types";
-import { getPosterUrl } from "@/lib/utils";
 import { Avatar } from "@/components/ui/Avatar";
+import { PosterImage } from "@/components/ui/PosterImage";
 
 interface MovieCardProps {
     movie: Movie;
@@ -71,19 +70,14 @@ export function MovieCard({
                 onClick={() => !confirming && onSelect?.(movie)}
                 className={`relative aspect-[2/3] overflow-hidden bg-gray-200 dark:bg-gray-800 ${onSelect ? "cursor-pointer" : ""}`}
             >
-                {movie.poster_path ? (
-                    <Image
-                        src={getPosterUrl(movie.poster_path, "w342")}
-                        alt={movie.title}
-                        fill
-                        sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 220px"
-                        className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-                    />
-                ) : (
-                    <span className="flex h-full items-center justify-center p-3 text-center text-xs text-gray-400">
-                        Sem capa
-                    </span>
-                )}
+                <PosterImage
+                    posterPath={movie.poster_path}
+                    alt={movie.title}
+                    sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 220px"
+                    quality="w342"
+                    isTv={isTv}
+                    className="transition-transform duration-500 ease-out group-hover:scale-105"
+                />
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent opacity-0 transition-opacity duration-300 group-hover:opacity-100" />
 
                 {/* Selo de Série */}
@@ -161,7 +155,7 @@ export function MovieCard({
                     <Link
                         href={addUrl}
                         onClick={(e) => e.stopPropagation()}
-                        className="absolute left-2 top-2 z-[5] inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white opacity-0 backdrop-blur-sm transition-all duration-200 hover:bg-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 group-hover:opacity-100"
+                        className="card-hover-action absolute left-2 top-2 z-[5] inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-indigo-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                         aria-label={`Registrar sessão de ${movie.title}`}
                         title="Registrar que assistimos"
                     >
@@ -175,7 +169,7 @@ export function MovieCard({
                         type="button"
                         onClick={handleRemoveClick}
                         disabled={removing}
-                        className="absolute right-2 top-2 z-[5] inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white opacity-0 backdrop-blur-sm transition-all duration-200 hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400 group-hover:opacity-100"
+                        className="card-hover-action absolute right-2 top-2 z-[5] inline-flex h-8 w-8 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-red-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
                         aria-label={`Remover ${movie.title} da lista`}
                         title="Remover da lista"
                     >
@@ -213,7 +207,7 @@ export function MovieCard({
                     ) : null}
                 </div>
 
-                <div className="mt-auto flex flex-wrap gap-1 pt-2">
+                <div className="flex flex-wrap gap-1 pt-1.5">
                     {movie.genres.slice(0, 3).map((genre) => (
                         <span
                             key={genre}
@@ -225,33 +219,35 @@ export function MovieCard({
                 </div>
 
                 {/* Ações rápidas */}
-                <div className="mt-3 flex items-center gap-1.5 border-t border-gray-100 pt-2.5 dark:border-gray-800">
-                    {isTv ? (
-                        <>
-                            <Link
-                                href={`/adicionar?tmdbId=${movie.id}&mediaType=tv&mode=watching`}
-                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-indigo-600 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-indigo-500"
-                            >
-                                <PlayCircle size={13} />
-                                Começar
-                            </Link>
+                <div className="mt-auto pt-3">
+                    <div className="flex items-center gap-1.5 border-t border-gray-100 pt-2.5 dark:border-gray-800">
+                        {isTv ? (
+                            <>
+                                <Link
+                                    href={`/adicionar?tmdbId=${movie.id}&mediaType=tv&mode=watching`}
+                                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-indigo-600 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-indigo-500"
+                                >
+                                    <PlayCircle size={13} />
+                                    Começar
+                                </Link>
+                                <Link
+                                    href={addUrl}
+                                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-indigo-50 py-1.5 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+                                >
+                                    <Check size={13} />
+                                    Já vimos
+                                </Link>
+                            </>
+                        ) : (
                             <Link
                                 href={addUrl}
-                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-indigo-50 py-1.5 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-50 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
                             >
-                                <Check size={13} />
-                                Já vimos
+                                <Check size={14} />
+                                Já assistimos!
                             </Link>
-                        </>
-                    ) : (
-                        <Link
-                            href={addUrl}
-                            className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-50 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
-                        >
-                            <Check size={14} />
-                            Já assistimos!
-                        </Link>
-                    )}
+                        )}
+                    </div>
                 </div>
             </div>
         </motion.article>

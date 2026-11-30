@@ -3,12 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Clock, Dices, Film, Filter, PlayCircle, PlusCircle, RotateCcw, Sparkles, Tv, Users } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import type { Movie, User } from "@/types";
-import { getPosterUrl } from "@/lib/utils";
 import { Modal } from "@/components/ui/Modal";
 import { Avatar } from "@/components/ui/Avatar";
+import { PosterImage } from "@/components/ui/PosterImage";
 import { cn } from "@/lib/cn";
 
 export type DurationFilter = "all" | "short" | "medium" | "long";
@@ -331,19 +330,14 @@ export function RouletteModal({
                                             transition={{ duration: 0.6, delay: 0.2 }}
                                             className="relative aspect-[2/3] w-40 shrink-0 overflow-hidden rounded-2xl bg-gray-100 shadow-poster-lg ring-1 ring-gold-400/40 dark:bg-gray-800"
                                         >
-                                            {result.poster_path ? (
-                                                <Image
-                                                    src={getPosterUrl(result.poster_path, "w342")}
-                                                    alt={result.title}
-                                                    fill
-                                                    sizes="160px"
-                                                    className="object-cover"
-                                                />
-                                            ) : (
-                                                <span className="flex h-full items-center justify-center p-2 text-center text-xs text-gray-400">
-                                                    Sem capa
-                                                </span>
-                                            )}
+                                            <PosterImage
+                                                posterPath={result.poster_path}
+                                                alt={result.title}
+                                                sizes="160px"
+                                                quality="w342"
+                                                priority
+                                                isTv={result.mediaType === "tv"}
+                                            />
                                         </motion.div>
                                         <div className="min-w-0 text-center sm:text-left">
                                             <motion.div
@@ -382,24 +376,19 @@ export function RouletteModal({
                                         initial={{ opacity: 0 }}
                                         animate={{ opacity: 1 }}
                                         exit={{ opacity: 0 }}
-                                        className="flex flex-col items-center gap-5 sm:flex-row sm:items-start"
+                                        className="flex flex-col items-center gap-5 sm:flex-row sm:items-center"
                                     >
                                         <div className="relative aspect-[2/3] w-28 shrink-0 overflow-hidden rounded-2xl bg-gray-100 shadow-poster ring-1 ring-gray-200 sm:w-32 dark:bg-gray-800 dark:ring-gray-700">
-                                            {previewMovie?.poster_path ? (
-                                                <Image
-                                                    src={getPosterUrl(previewMovie.poster_path, "w342")}
-                                                    alt={previewMovie?.title ?? ""}
-                                                    fill
-                                                    sizes="160px"
-                                                    className="object-cover"
-                                                />
-                                            ) : (
-                                                <span className="flex h-full items-center justify-center p-2 text-center text-xs text-gray-400">
-                                                    Sem capa
-                                                </span>
-                                            )}
-                                            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-gray-900/70 to-transparent px-3 pb-2 pt-6 text-center text-xs font-semibold text-white">
-                                                {previewMovie?.title}
+                                            <PosterImage
+                                                posterPath={previewMovie?.poster_path}
+                                                alt={previewMovie?.title ?? ""}
+                                                sizes="160px"
+                                                quality="w342"
+                                                priority
+                                                isTv={previewMovie?.mediaType === "tv"}
+                                            />
+                                            <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-2.5 pb-2.5 pt-10 text-center text-xs font-semibold leading-tight text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.9)]">
+                                                <span className="line-clamp-2">{previewMovie?.title}</span>
                                             </span>
                                         </div>
                                         <div className="flex flex-1 flex-col items-center justify-center text-center sm:items-start sm:text-left">
@@ -444,19 +433,14 @@ export function RouletteModal({
                                         transition={{ duration: 0.1 }}
                                         className="relative aspect-[2/3] w-12 shrink-0 overflow-hidden rounded-lg bg-gray-100 dark:bg-gray-800"
                                     >
-                                        {movie.poster_path ? (
-                                            <Image
-                                                src={getPosterUrl(movie.poster_path, "w342")}
-                                                alt={movie.title}
-                                                fill
-                                                sizes="48px"
-                                                className="object-cover"
-                                            />
-                                        ) : (
-                                            <span className="flex h-full items-center justify-center text-[8px] text-gray-400">
-                                                Sem capa
-                                            </span>
-                                        )}
+                                        <PosterImage
+                                            posterPath={movie.poster_path}
+                                            alt={movie.title}
+                                            sizes="48px"
+                                            quality="w185"
+                                            isTv={movie.mediaType === "tv"}
+                                            compactFallback
+                                        />
                                     </motion.div>
                                 ))}
                             </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CalendarDays, FlagOff, MoreVertical, RotateCcw, Tv } from "lucide-react";
+import { CalendarDays, FlagOff, MoreVertical, RotateCcw, Star, Tv } from "lucide-react";
 import Image from "next/image";
 import type { HistoryEntry, User } from "@/types";
 import { formatDate, getPosterUrl } from "@/lib/utils";
@@ -65,37 +65,41 @@ export function HistoryListView({ entries, user1, user2 }: HistoryListViewProps)
 
                                 {/* Informações */}
                                 <div className="min-w-0 flex-1">
-                                    <div className="flex flex-wrap items-center gap-1.5">
+                                    <div className="flex items-baseline gap-1.5">
                                         <h3 className="truncate text-sm font-semibold text-gray-900 dark:text-gray-100">
                                             {movie.title}
                                         </h3>
                                         {movie.release_date && (
-                                            <span className="text-xs text-gray-400 dark:text-gray-500">
+                                            <span className="shrink-0 text-xs text-gray-400 dark:text-gray-500">
                                                 ({movie.release_date.slice(0, 4)})
                                             </span>
                                         )}
-                                        {isTv && seasonLabel && (
-                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/30">
-                                                <Tv size={10} />
-                                                {seasonLabel}
-                                                {review.episodesWatched
-                                                    ? ` • ${review.episodesWatched} eps`
-                                                    : ""}
-                                            </span>
-                                        )}
-                                        {isAbandoned && (
-                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">
-                                                <FlagOff size={10} />
-                                                Abandonada
-                                            </span>
-                                        )}
-                                        {isRewatch && !isTv && (
-                                            <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-purple-50 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700 ring-1 ring-inset ring-purple-600/20 dark:bg-purple-500/10 dark:text-purple-300 dark:ring-purple-500/30">
-                                                <RotateCcw size={10} />
-                                                {sessionNumber}ª vez
-                                            </span>
-                                        )}
                                     </div>
+                                    {(isTv || isAbandoned || (isRewatch && !isTv)) && (
+                                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                            {isTv && seasonLabel && (
+                                                <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-600/20 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/30">
+                                                    <Tv size={10} />
+                                                    {seasonLabel}
+                                                    {review.episodesWatched
+                                                        ? ` • ${review.episodesWatched} eps`
+                                                        : ""}
+                                                </span>
+                                            )}
+                                            {isAbandoned && (
+                                                <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700 ring-1 ring-inset ring-amber-600/20 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-500/30">
+                                                    <FlagOff size={10} />
+                                                    Abandonada
+                                                </span>
+                                            )}
+                                            {isRewatch && !isTv && (
+                                                <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-purple-50 px-1.5 py-0.5 text-[10px] font-semibold text-purple-700 ring-1 ring-inset ring-purple-600/20 dark:bg-purple-500/10 dark:text-purple-300 dark:ring-purple-500/30">
+                                                    <RotateCcw size={10} />
+                                                    {sessionNumber}ª vez
+                                                </span>
+                                            )}
+                                        </div>
+                                    )}
                                     <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
                                         <span className="flex items-center gap-1">
                                             <CalendarDays size={12} />
@@ -115,8 +119,26 @@ export function HistoryListView({ entries, user1, user2 }: HistoryListViewProps)
                                             size="sm"
                                             className="h-5 w-5 text-[8px]"
                                         />
-                                        <span className="text-[11px] text-gray-400 dark:text-gray-500">
-                                            Indicou
+                                        <span className="text-[11px] font-medium text-gray-500 dark:text-gray-400">
+                                            Indicado por {recommender.name.split(" ")[0]}
+                                        </span>
+                                    </div>
+
+                                    {/* Notas compactas no mobile */}
+                                    <div className="mt-2 flex flex-wrap items-center gap-2 sm:hidden">
+                                        <span className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700 dark:bg-gray-800/90 dark:text-gray-200">
+                                            <span className="font-medium text-gray-500 dark:text-gray-400">
+                                                {user1.name.split(" ")[0]}
+                                            </span>
+                                            <Star size={11} className="fill-gold-400 text-gold-400" />
+                                            {review.ratingUser1.toFixed(1)}
+                                        </span>
+                                        <span className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-semibold text-gray-700 dark:bg-gray-800/90 dark:text-gray-200">
+                                            <span className="font-medium text-gray-500 dark:text-gray-400">
+                                                {user2.name.split(" ")[0]}
+                                            </span>
+                                            <Star size={11} className="fill-gold-400 text-gold-400" />
+                                            {review.ratingUser2.toFixed(1)}
                                         </span>
                                     </div>
                                 </div>

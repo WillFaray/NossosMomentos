@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Dices, Film, FilterX, ListPlus, Search, Tv, X } from "lucide-react";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { DropdownOption, DropdownSelect } from "@/components/ui/DropdownSelect";
@@ -14,7 +14,7 @@ import {
 import { WatchlistSearch } from "@/components/watchlist/WatchlistSearch";
 import { WatchlistDetailModal } from "@/components/watchlist/WatchlistDetailModal";
 import { cn } from "@/lib/cn";
-import { getMediaKey } from "@/lib/utils";
+import { getMediaKey, normalizeSearchText } from "@/lib/utils";
 import type { Movie } from "@/types";
 
 type WatchlistSort = "default" | "title-asc" | "title-desc" | "runtime-asc" | "runtime-desc";
@@ -26,10 +26,38 @@ export default function WatchlistPage() {
     const [selectedMediaType, setSelectedMediaType] =
         useState<RouletteMediaFilter>("all");
     const [searchQuery, setSearchQuery] = useState("");
+    const searchInputRef = useRef<HTMLInputElement>(null);
     const [selectedGenre, setSelectedGenre] = useState<string>("all");
     const [selectedAddedBy, setSelectedAddedBy] = useState<string>("all");
     const [selectedDuration, setSelectedDuration] = useState<DurationFilter>("all");
     const [sortBy, setSortBy] = useState<WatchlistSort>("default");
+
+    // Atalho "/" para focar rapidamente o filtro interno da lista de interesse
+    useEffect(() => {
+        if (watchlist.length === 0) return;
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
+
+            const active = document.activeElement as HTMLElement | null;
+            if (
+                active &&
+                (active.tagName === "INPUT" ||
+                    active.tagName === "TEXTAREA" ||
+                    active.tagName === "SELECT" ||
+                    active.isContentEditable)
+            ) {
+                return;
+            }
+            if (document.querySelector('[role="dialog"]')) return;
+
+            e.preventDefault();
+            searchInputRef.current?.focus();
+            searchInputRef.current?.select();
+        };
+
+        window.addEventListener("keydown", handleKeyDown);
+        return () => window.removeEventListener("keydown", handleKeyDown);
+    }, [watchlist.length]);
 
     const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
@@ -81,15 +109,16 @@ export default function WatchlistPage() {
         { value: "runtime-desc", label: "Mais longos" }
     ];
 
-    // Obras filtradas
+    // Obras filtradas (busca tolerante a acentos)
     const filteredWatchlist = useMemo(() => {
-        const query = searchQuery.trim().toLowerCase();
+        const query = normalizeSearchText(searchQuery);
         const result = watchlist.filter((m) => {
             const isTv = m.mediaType === "tv";
             const matchesMedia =
                 selectedMediaType === "all" ||
                 (selectedMediaType === "tv" ? isTv : !isTv);
-            const matchesTitle = query === "" || m.title.toLowerCase().includes(query);
+            const matchesTitle =
+                query === "" || normalizeSearchText(m.title).includes(query);
             const matchesGenre = selectedGenre === "all" || (m.genres ?? []).includes(selectedGenre);
             const matchesUser = selectedAddedBy === "all" || m.addedBy === selectedAddedBy;
             const matchesTime = matchesDuration(m.runtime, selectedDuration);
@@ -162,7 +191,7 @@ export default function WatchlistPage() {
             {watchlist.length > 0 && (
                 <div className="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800">
                     {/* Filtro rápido de Tipo: Todos | Filmes | Séries */}
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="inline-flex w-fit rounded-xl bg-gray-100 p-1 dark:bg-gray-800/70">
                         {(
                             [
                                 { id: "all", label: "Todos", icon: null },
@@ -178,10 +207,10 @@ export default function WatchlistPage() {
                                     type="button"
                                     onClick={() => setSelectedMediaType(opt.id)}
                                     className={cn(
-                                        "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors",
+                                        "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
                                         active
-                                            ? "bg-indigo-600 text-white shadow-sm"
-                                            : "bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                                            ? "bg-white text-indigo-600 shadow-sm dark:bg-card-dark dark:text-indigo-400"
+                                            : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
                                     )}
                                 >
                                     {Icon && <Icon size={13} />}
@@ -199,13 +228,14 @@ export default function WatchlistPage() {
                                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                             />
                             <input
+                                ref={searchInputRef}
                                 type="text"
                                 value={searchQuery}
                                 onChange={(e) => setSearchQuery(e.target.value)}
                                 placeholder="Filtrar por título na sua lista..."
                                 className="w-full rounded-lg border-0 bg-white py-1.5 pl-9 pr-8 text-xs font-medium text-gray-900 shadow-sm ring-1 ring-inset ring-gray-200 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 dark:bg-gray-800 dark:text-gray-100 dark:ring-gray-700 dark:placeholder:text-gray-500 dark:focus:ring-indigo-500"
                             />
-                            {searchQuery && (
+                            {searchQuery ? (
                                 <button
                                     type="button"
                                     onClick={() => setSearchQuery("")}
@@ -215,6 +245,13 @@ export default function WatchlistPage() {
                                 >
                                     <X size={14} />
                                 </button>
+                            ) : (
+                                <kbd
+                                    aria-hidden="true"
+                                    className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-gray-200 bg-gray-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-gray-400 sm:inline-block dark:border-gray-700 dark:bg-gray-900 dark:text-gray-500"
+                                >
+                                    /
+                                </kbd>
                             )}
                         </div>
 

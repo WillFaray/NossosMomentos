@@ -2,11 +2,10 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Film, Loader2, Plus, Search, Tv } from "lucide-react";
-import Image from "next/image";
 import type { MediaType, Movie } from "@/types";
-import { getPosterUrl } from "@/lib/utils";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Avatar } from "@/components/ui/Avatar";
+import { PosterImage } from "@/components/ui/PosterImage";
 import { cn } from "@/lib/cn";
 
 export function WatchlistSearch() {
@@ -209,8 +208,8 @@ export function WatchlistSearch() {
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={
                         isTv
-                            ? "Digite o nome da série para adicionar à lista..."
-                            : "Digite o nome do filme para adicionar à lista..."
+                            ? "Buscar série para adicionar..."
+                            : "Buscar filme para adicionar..."
                     }
                     autoComplete="off"
                     autoCorrect="off"
@@ -242,19 +241,14 @@ export function WatchlistSearch() {
                                     className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-gray-50 disabled:cursor-default disabled:hover:bg-transparent dark:hover:bg-gray-800 dark:disabled:hover:bg-transparent"
                                 >
                                     <div className="relative h-14 w-10 shrink-0 overflow-hidden rounded-md bg-gray-200 dark:bg-gray-800">
-                                        {movie.poster_path ? (
-                                            <Image
-                                                src={getPosterUrl(movie.poster_path, "w342")}
-                                                alt={movie.title}
-                                                fill
-                                                sizes="40px"
-                                                className="object-cover"
-                                            />
-                                        ) : (
-                                            <span className="flex h-full items-center justify-center text-[10px] text-gray-400">
-                                                Sem capa
-                                            </span>
-                                        )}
+                                        <PosterImage
+                                            posterPath={movie.poster_path}
+                                            alt={movie.title}
+                                            sizes="40px"
+                                            quality="w185"
+                                            isTv={isTv}
+                                            compactFallback
+                                        />
                                     </div>
                                     <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-1.5">

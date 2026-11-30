@@ -458,7 +458,7 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                                 <Heart size={16} />
                             </span>
                             <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-                                3 Favoritos
+                                Favoritos
                             </h2>
                         </div>
                         <button
@@ -490,7 +490,7 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                                 <TrendingDown size={16} />
                             </span>
                             <h2 className="text-base font-semibold text-gray-900 dark:text-white">
-                                3 Decepções
+                                Decepções
                             </h2>
                         </div>
                         <button
@@ -640,54 +640,73 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                     </div>
 
                     {ratedEntries.length > 0 ? (
-                        <div className="mt-8 flex items-end gap-3 pt-4">
-                            {/* Estrela mínima (esquerda) */}
-                            <div className="mb-0.5 flex shrink-0 items-center">
-                                <Star size={13} className="fill-gold-400 text-gold-400" />
-                            </div>
+                        <div className="mt-6 pt-4">
+                            <div className="flex items-end gap-2.5">
+                                {/* Estrela mínima (esquerda) */}
+                                <div className="mb-5 flex shrink-0 items-center">
+                                    <Star size={12} className="fill-gold-400 text-gold-400" />
+                                </div>
 
-                            {/* Barras contínuas estilo Letterboxd */}
-                            <div className="flex h-36 flex-1 items-end gap-[3px]">
-                                {ratingBuckets.map(({ step, count, percentage, heightPercent }) => {
-                                    const fullStars = Math.floor(step);
-                                    const hasHalf = step % 1 !== 0;
-                                    const starsText = "★".repeat(fullStars) + (hasHalf ? "½" : "");
+                                {/* Barras contínuas estilo Letterboxd com paleta índigo harmonizada */}
+                                <div className="flex flex-1 flex-col">
+                                    <div className="flex h-36 items-end gap-1">
+                                        {ratingBuckets.map(({ step, count, percentage, heightPercent }) => {
+                                            const fullStars = Math.floor(step);
+                                            const hasHalf = step % 1 !== 0;
+                                            const starsText = "★".repeat(fullStars) + (hasHalf ? "½" : "");
+                                            const isPeak = heightPercent === 100 && count > 0;
 
-                                    return (
-                                        <div
-                                            key={step}
-                                            className="group relative flex h-full flex-1 flex-col items-center justify-end"
-                                        >
-                                            {/* Tooltip flutuante estilo Letterboxd no hover */}
-                                            <div className="pointer-events-none absolute -top-10 left-1/2 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-800 px-2.5 py-1 text-[11px] font-semibold text-gray-100 shadow-lg group-hover:block dark:bg-gray-700">
-                                                <span>
-                                                    {count} {starsText} ({percentage}%)
-                                                </span>
-                                                <span className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-gray-800 dark:bg-gray-700" />
-                                            </div>
+                                            return (
+                                                <div
+                                                    key={step}
+                                                    className="group relative flex h-full flex-1 flex-col items-center justify-end"
+                                                >
+                                                    {/* Tooltip flutuante estilo Letterboxd no hover */}
+                                                    <div className="pointer-events-none absolute -top-10 left-1/2 z-20 hidden -translate-x-1/2 whitespace-nowrap rounded-md bg-gray-900 px-2.5 py-1 text-[11px] font-semibold text-white shadow-lg group-hover:block dark:bg-gray-700">
+                                                        <span>
+                                                            {count} {starsText} ({percentage}%)
+                                                        </span>
+                                                        <span className="absolute -bottom-1 left-1/2 h-2 w-2 -translate-x-1/2 rotate-45 bg-gray-900 dark:bg-gray-700" />
+                                                    </div>
 
-                                            {/* Barra */}
-                                            <div
-                                                className={cn(
-                                                    "w-full rounded-t-[2px] transition-colors duration-150",
-                                                    count > 0
-                                                        ? "bg-slate-300/90 group-hover:bg-indigo-500 dark:bg-slate-600/80 dark:group-hover:bg-indigo-400"
-                                                        : "bg-slate-200/80 group-hover:bg-slate-300 dark:bg-slate-800 dark:group-hover:bg-slate-700"
-                                                )}
-                                                style={{
-                                                    height: count > 0 ? `${Math.max(heightPercent, 6)}%` : "2px"
-                                                }}
-                                            />
-                                        </div>
-                                    );
-                                })}
-                            </div>
+                                                    {/* Barra */}
+                                                    <div
+                                                        className={cn(
+                                                            "w-full rounded-t-md transition-all duration-200",
+                                                            count > 0
+                                                                ? isPeak
+                                                                    ? "bg-indigo-600 group-hover:bg-indigo-500 dark:bg-indigo-400 dark:group-hover:bg-indigo-300"
+                                                                    : "bg-indigo-500/65 group-hover:bg-indigo-600 dark:bg-indigo-500/60 dark:group-hover:bg-indigo-400"
+                                                                : "bg-gray-200/80 group-hover:bg-gray-300 dark:bg-gray-800 dark:group-hover:bg-gray-700"
+                                                        )}
+                                                        style={{
+                                                            height: count > 0 ? `${Math.max(heightPercent, 8)}%` : "3px"
+                                                        }}
+                                                    />
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
 
-                            {/* 5 Estrelas máximas (direita) */}
-                            <div className="mb-0.5 flex shrink-0 items-center gap-0.5">
-                                {Array.from({ length: 5 }).map((_, i) => (
-                                    <Star key={i} size={13} className="fill-gold-400 text-gold-400" />
-                                ))}
+                                    {/* Eixo X discreto para notas inteiras */}
+                                    <div className="mt-1.5 flex gap-1">
+                                        {ratingBuckets.map(({ step }) => (
+                                            <span
+                                                key={step}
+                                                className="flex-1 text-center text-[10px] font-medium text-gray-400 dark:text-gray-500"
+                                            >
+                                                {Number.isInteger(step) ? step : ""}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* 5 Estrelas máximas (direita) */}
+                                <div className="mb-5 flex shrink-0 items-center gap-0.5">
+                                    {Array.from({ length: 5 }).map((_, i) => (
+                                        <Star key={i} size={12} className="fill-gold-400 text-gold-400" />
+                                    ))}
+                                </div>
                             </div>
                         </div>
                     ) : (
@@ -720,7 +739,14 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                                             </span>
                                             <div className="flex items-center gap-2">
                                                 <span className="text-gray-400 dark:text-gray-500">
-                                                    {count} {count === 1 ? "filme" : "filmes"}
+                                                    {count}{" "}
+                                                    {seriesOnlyCount > 0
+                                                        ? count === 1
+                                                            ? "título"
+                                                            : "títulos"
+                                                        : count === 1
+                                                        ? "filme"
+                                                        : "filmes"}
                                                 </span>
                                                 <span className="inline-flex items-center gap-0.5 font-bold text-gray-900 dark:text-white">
                                                     {avgRating.toFixed(1)}

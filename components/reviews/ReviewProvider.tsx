@@ -128,7 +128,10 @@ export function ReviewProvider({
         return map;
     });
 
-    const [persistError, setPersistError] = useState<string | null>(null);
+    const [toastState, setToastState] = useState<{
+        message: string;
+        variant: "success" | "error";
+    } | null>(null);
 
     useEffect(() => {
         setUsers(initialUsers.map(toAppUser));
@@ -157,19 +160,40 @@ export function ReviewProvider({
         [allSeriesProgress]
     );
 
-    const errorTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-
-    const reportError = useCallback((message: string) => {
-        setPersistError(message);
-        if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current);
-        errorTimeoutRef.current = setTimeout(() => {
-            setPersistError((current) => (current === message ? null : current));
-        }, 5000);
-    }, []);
+    const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
         return () => {
-            if (errorTimeoutRef.current) clearTimeout(errorTimeoutRef.current);
+            if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+        };
+    }, []);
+
+    const showToast = useCallback(
+        (message: string, variant: "success" | "error", durationMs = 3500) => {
+            setToastState({ message, variant });
+            if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+            toastTimeoutRef.current = setTimeout(() => {
+                setToastState((current) =>
+                    current?.message === message ? null : current
+                );
+            }, durationMs);
+        },
+        []
+    );
+
+    const reportError = useCallback(
+        (message: string) => showToast(message, "error", 5000),
+        [showToast]
+    );
+
+    const reportSuccess = useCallback(
+        (message: string) => showToast(message, "success", 3200),
+        [showToast]
+    );
+
+    useEffect(() => {
+        return () => {
+            if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
         };
     }, []);
 
@@ -329,12 +353,15 @@ export function ReviewProvider({
                 if (prev.some((m) => getMediaKey(m.id, m.mediaType) === targetKey)) return prev;
                 return [watchlistMovie, ...prev];
             });
+            reportSuccess(
+                `"${watchlistMovie.title}" ${isTv ? "adicionada" : "adicionado"} à Lista de Interesse.`
+            );
         } catch (error) {
             console.error("Erro ao adicionar à lista de interesse:", error);
             reportError(`Não foi possível adicionar "${movie.title}" à lista.`);
             throw error;
         }
-    }, [reportError]);
+    }, [reportError, reportSuccess]);
 
     const updateEntryHandler = useCallback(async (id: string, entry: EntryInput) => {
         try {
@@ -377,23 +404,25 @@ export function ReviewProvider({
             setReviews((prev) =>
                 prev.map((r) => (r.id === id ? toAppReview(dbReview) : r))
             );
+            reportSuccess("Registro atualizado com sucesso.");
         } catch (error) {
             console.error("Erro ao atualizar registro:", error);
             reportError("Não foi possível atualizar o registro. Tente novamente.");
             throw error;
         }
-    }, [reportError, upsertMovieData]);
+    }, [reportError, reportSuccess, upsertMovieData]);
 
     const deleteEntryHandler = useCallback(async (id: string) => {
         try {
             await deleteMovieReview(id);
             setReviews((prev) => prev.filter((r) => r.id !== id));
+            reportSuccess("Registro excluído do Histórico.");
         } catch (error) {
             console.error("Erro ao excluir registro:", error);
             reportError("Não foi possível excluir o registro. Tente novamente.");
             throw error;
         }
-    }, [reportError]);
+    }, [reportError, reportSuccess]);
 
     const removeFromWatchlistHandler = useCallback(async (id: string, mediaType?: MediaType) => {
         try {
@@ -405,12 +434,13 @@ export function ReviewProvider({
                     return (m.mediaType === "tv" ? "tv" : "movie") !== mediaType;
                 })
             );
+            reportSuccess("Item removido da Lista de Interesse.");
         } catch (error) {
             console.error("Erro ao remover da lista de interesse:", error);
             reportError("Não foi possível remover o item da lista.");
             throw error;
         }
-    }, [reportError]);
+    }, [reportError, reportSuccess]);
 
     const startSeriesProgressHandler = useCallback(
         async (input: AddSeriesProgressInput) => {
@@ -430,6 +460,7 @@ export function ReviewProvider({
                         prev.filter((m) => getMediaKey(m.id, m.mediaType) !== targetKey)
                     );
                 }
+                reportSuccess(`"${created.title}" adicionada em Assistindo no momento.`);
                 return created;
             } catch (error) {
                 console.error("Erro ao iniciar série em andamento:", error);
@@ -437,7 +468,7 @@ export function ReviewProvider({
                 throw error;
             }
         },
-        [reportError]
+        [reportError, reportSuccess]
     );
 
     const checkinSeriesHandler = useCallback(
@@ -460,6 +491,7 @@ export function ReviewProvider({
                         };
                     })
                 );
+                reportSuccess(`${checkin.episodeTag} registrado no Calendário!`);
                 return checkin;
             } catch (error) {
                 console.error("Erro ao registrar check-in da série:", error);
@@ -471,7 +503,7 @@ export function ReviewProvider({
                 throw error;
             }
         },
-        [reportError]
+        [reportError, reportSuccess]
     );
 
     const deleteCheckinHandler = useCallback(
@@ -489,6 +521,7 @@ export function ReviewProvider({
                         };
                     })
                 );
+                reportSuccess("Check-in desfeito e progresso atualizado.");
             } catch (error) {
                 console.error("Erro ao excluir check-in:", error);
                 const msg =
@@ -499,7 +532,7 @@ export function ReviewProvider({
                 throw error;
             }
         },
-        [reportError]
+        [reportError, reportSuccess]
     );
 
     const cancelSeriesProgressHandler = useCallback(
@@ -507,13 +540,14 @@ export function ReviewProvider({
             try {
                 await deleteSeriesProgress(id);
                 setAllSeriesProgress((prev) => prev.filter((sp) => sp.id !== id));
+                reportSuccess("Série removida de Assistindo no momento.");
             } catch (error) {
                 console.error("Erro ao cancelar série em andamento:", error);
                 reportError("Não foi possível remover a série em andamento.");
                 throw error;
             }
         },
-        [reportError]
+        [reportError, reportSuccess]
     );
 
     const abandonSeriesHandler = useCallback(
@@ -536,13 +570,14 @@ export function ReviewProvider({
                             : sp
                     )
                 );
+                reportSuccess("Abandono registrado no Diário.");
             } catch (error) {
                 console.error("Erro ao abandonar série:", error);
                 reportError("Não foi possível registrar o abandono da série.");
                 throw error;
             }
         },
-        [reportError, upsertMovieData]
+        [reportError, reportSuccess, upsertMovieData]
     );
 
     const completeSeriesHandler = useCallback(
@@ -571,13 +606,14 @@ export function ReviewProvider({
                             : sp
                     )
                 );
+                reportSuccess("Temporada concluída e salva no Diário!");
             } catch (error) {
                 console.error("Erro ao concluir temporada:", error);
                 reportError("Não foi possível salvar a avaliação da temporada.");
                 throw error;
             }
         },
-        [reportError, upsertMovieData]
+        [reportError, reportSuccess, upsertMovieData]
     );
 
     const contextValue = useMemo<ReviewProviderValue>(() => ({
@@ -624,9 +660,10 @@ export function ReviewProvider({
         <ReviewContext.Provider value={contextValue}>
             {children}
             <Toast
-                open={Boolean(persistError)}
-                message={persistError ?? ""}
-                onClose={() => setPersistError(null)}
+                open={Boolean(toastState)}
+                message={toastState?.message ?? ""}
+                variant={toastState?.variant ?? "success"}
+                onClose={() => setToastState(null)}
             />
         </ReviewContext.Provider>
     );

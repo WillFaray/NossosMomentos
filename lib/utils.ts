@@ -120,13 +120,25 @@ export function formatDate(dateStr?: string | null): string {
  */
 export function getPosterUrl(
     posterPath: string,
-    size: "w342" | "w500" | "original" = "w500"
+    size: "w185" | "w342" | "w500" | "original" = "w500"
 ): string {
     if (/^https?:\/\//i.test(posterPath)) {
         return posterPath;
     }
     const normalized = posterPath.startsWith("/") ? posterPath : `/${posterPath}`;
     return `https://image.tmdb.org/t/p/${size}${normalized}`;
+}
+
+/**
+ * Normaliza texto para busca removendo acentos/diacríticos e convertendo para minúsculas.
+ * Ex: "Pérolas no Mar" -> "perolas no mar", "Diário" -> "diario".
+ */
+export function normalizeSearchText(text: string): string {
+    return text
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .trim();
 }
 
 /**
