@@ -16,6 +16,20 @@ export interface TvSeason {
     air_date?: string | null;
 }
 
+export interface WatchProvider {
+    id: number;
+    name: string;
+    logoPath: string;
+}
+
+export interface TrailerVideo {
+    key: string;
+    name: string;
+    site: string;
+    type: string;
+    language?: string;
+}
+
 export interface Movie {
     id: string;
     title: string;
@@ -25,6 +39,9 @@ export interface Movie {
     overview?: string;
     runtime?: number;
     addedBy?: string;
+    votedByIds?: string[];
+    watchProviders?: WatchProvider[];
+    providersUpdatedAt?: string | null;
     // Extended TV / Series fields
     name?: string;
     mediaType?: MediaType | string;
@@ -137,6 +154,9 @@ export interface DbWatchlistItem {
     mediaType?: MediaType | string;
     numberOfSeasons?: number | null;
     numberOfEpisodes?: number | null;
+    votedByIds?: string[];
+    watchProviders?: WatchProvider[];
+    providersUpdatedAt?: string | null;
 }
 
 export interface DbSeriesCheckin {

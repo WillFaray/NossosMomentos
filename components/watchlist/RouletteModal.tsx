@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clock, Dices, Film, Filter, PlayCircle, PlusCircle, RotateCcw, Sparkles, Tv, Users } from "lucide-react";
+import { Clock, Dices, Film, Filter, Heart, PlayCircle, PlusCircle, RotateCcw, Sparkles, Tv, Users } from "lucide-react";
 import Link from "next/link";
 import type { Movie, User } from "@/types";
 import { Modal } from "@/components/ui/Modal";
@@ -22,6 +22,8 @@ interface RouletteModalProps {
     initialAddedBy?: string;
     initialDuration?: DurationFilter;
     initialMediaType?: RouletteMediaFilter;
+    initialProvider?: string;
+    initialMatchesOnly?: boolean;
 }
 
 const DURATION_OPTIONS: { id: DurationFilter; label: string }[] = [
@@ -48,7 +50,9 @@ export function RouletteModal({
     initialGenre = "all",
     initialAddedBy = "all",
     initialDuration = "all",
-    initialMediaType = "all"
+    initialMediaType = "all",
+    initialProvider = "all",
+    initialMatchesOnly = false
 }: RouletteModalProps) {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [result, setResult] = useState<Movie | null>(null);
@@ -58,6 +62,8 @@ export function RouletteModal({
     const [selectedGenre, setSelectedGenre] = useState<string>(initialGenre);
     const [selectedAddedBy, setSelectedAddedBy] = useState<string>(initialAddedBy);
     const [selectedDuration, setSelectedDuration] = useState<DurationFilter>(initialDuration);
+    const [selectedProvider, setSelectedProvider] = useState<string>(initialProvider);
+    const [matchesOnly, setMatchesOnly] = useState<boolean>(initialMatchesOnly);
     const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
     const clearTimers = () => {
@@ -71,6 +77,16 @@ export function RouletteModal({
         return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
     }, [movies]);
 
+    const availableProviders = useMemo(() => {
+        const map = new Map<string, string>();
+        movies.forEach((m) =>
+            (m.watchProviders ?? []).forEach((p) => {
+                if (!map.has(p.name)) map.set(p.name, p.name);
+            })
+        );
+        return Array.from(map.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    }, [movies]);
+
     const eligibleMovies = useMemo(() => {
         return movies.filter((m) => {
             const isTv = m.mediaType === "tv";
@@ -80,9 +96,31 @@ export function RouletteModal({
             const matchesGenre = selectedGenre === "all" || (m.genres ?? []).includes(selectedGenre);
             const matchesUser = selectedAddedBy === "all" || m.addedBy === selectedAddedBy;
             const matchesTime = matchesDuration(m.runtime, selectedDuration);
-            return matchesType && matchesGenre && matchesUser && matchesTime;
+            const matchesStreaming =
+                selectedProvider === "all" ||
+                (m.watchProviders ?? []).some((p) => p.name === selectedProvider);
+            const isCoupleMatch =
+                users.length === 2 && users.every((u) => (m.votedByIds ?? []).includes(u.id));
+            const passesMatch = !matchesOnly || isCoupleMatch;
+            return (
+                matchesType &&
+                matchesGenre &&
+                matchesUser &&
+                matchesTime &&
+                matchesStreaming &&
+                passesMatch
+            );
         });
-    }, [movies, selectedMediaType, selectedGenre, selectedAddedBy, selectedDuration]);
+    }, [
+        movies,
+        users,
+        selectedMediaType,
+        selectedGenre,
+        selectedAddedBy,
+        selectedDuration,
+        selectedProvider,
+        matchesOnly
+    ]);
 
     useEffect(() => {
         if (open) {
@@ -93,17 +131,34 @@ export function RouletteModal({
             setSelectedGenre(initialGenre);
             setSelectedAddedBy(initialAddedBy);
             setSelectedDuration(initialDuration);
+            setSelectedProvider(initialProvider);
+            setMatchesOnly(initialMatchesOnly);
         } else {
             clearTimers();
         }
 
         return () => clearTimers();
-    }, [open, initialMediaType, initialGenre, initialAddedBy, initialDuration]);
+    }, [
+        open,
+        initialMediaType,
+        initialGenre,
+        initialAddedBy,
+        initialDuration,
+        initialProvider,
+        initialMatchesOnly
+    ]);
 
     useEffect(() => {
         setCurrentIndex(0);
         setResult(null);
-    }, [selectedMediaType, selectedGenre, selectedAddedBy, selectedDuration]);
+    }, [
+        selectedMediaType,
+        selectedGenre,
+        selectedAddedBy,
+        selectedDuration,
+        selectedProvider,
+        matchesOnly
+    ]);
 
     const spin = () => {
         if (eligibleMovies.length === 0 || rolling) return;
@@ -176,7 +231,7 @@ export function RouletteModal({
                         {/* Filtros de sorteio */}
                         {!result && (
                             <div className="mt-4 space-y-2.5 rounded-2xl bg-gray-50 p-3 dark:bg-gray-800/40">
-                                {/* Tipo de Mídia: Ambos | Filmes | Séries */}
+                                {/* Tipo de Mídia: Ambos | Filmes | Séries + Apenas Matches */}
                                 <div className="flex flex-wrap items-center justify-center gap-1.5">
                                     {(
                                         [
@@ -205,6 +260,26 @@ export function RouletteModal({
                                             </button>
                                         );
                                     })}
+                                    {users.length === 2 && (
+                                        <button
+                                            type="button"
+                                            disabled={rolling}
+                                            onClick={() => setMatchesOnly((prev) => !prev)}
+                                            aria-pressed={matchesOnly}
+                                            className={cn(
+                                                "inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors",
+                                                matchesOnly
+                                                    ? "bg-rose-500 text-white shadow-sm"
+                                                    : "bg-white text-gray-600 hover:bg-gray-100 dark:bg-card-dark dark:text-gray-300 dark:hover:bg-gray-700"
+                                            )}
+                                        >
+                                            <Heart
+                                                size={11}
+                                                className={matchesOnly ? "fill-current" : ""}
+                                            />
+                                            Só Matches
+                                        </button>
+                                    )}
                                 </div>
 
                                 {/* Quem adicionou & Duração */}
@@ -265,6 +340,50 @@ export function RouletteModal({
                                         ))}
                                     </div>
                                 </div>
+
+                                {/* Streaming BR */}
+                                {availableProviders.length > 0 && (
+                                    <div className="border-t border-gray-200/60 pt-2.5 dark:border-gray-700/50">
+                                        <div className="mb-1.5 flex items-center justify-center gap-1 text-[11px] font-medium text-gray-400">
+                                            <Tv size={11} />
+                                            <span>Streaming (BR):</span>
+                                        </div>
+                                        <div className="flex max-h-16 flex-wrap justify-center gap-1.5 overflow-y-auto">
+                                            <button
+                                                type="button"
+                                                disabled={rolling}
+                                                onClick={() => setSelectedProvider("all")}
+                                                className={cn(
+                                                    "rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
+                                                    selectedProvider === "all"
+                                                        ? "bg-indigo-600 text-white shadow-sm"
+                                                        : "bg-white text-gray-600 hover:bg-gray-100 dark:bg-card-dark dark:text-gray-300 dark:hover:bg-gray-700"
+                                                )}
+                                            >
+                                                Todos
+                                            </button>
+                                            {availableProviders.map((provider) => {
+                                                const isSelected = selectedProvider === provider;
+                                                return (
+                                                    <button
+                                                        key={provider}
+                                                        type="button"
+                                                        disabled={rolling}
+                                                        onClick={() => setSelectedProvider(provider)}
+                                                        className={cn(
+                                                            "rounded-lg px-2.5 py-1 text-xs font-medium transition-colors",
+                                                            isSelected
+                                                                ? "bg-indigo-600 text-white shadow-sm"
+                                                                : "bg-white text-gray-600 hover:bg-gray-100 dark:bg-card-dark dark:text-gray-300 dark:hover:bg-gray-700"
+                                                        )}
+                                                    >
+                                                        {provider}
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+                                )}
 
                                 {/* Gênero */}
                                 {availableGenres.length > 0 && (

@@ -3,6 +3,7 @@
 import { prisma } from "./db";
 import { revalidatePath } from "next/cache";
 import { getTodayDateString } from "./utils";
+import { getWatchProvidersBr } from "./tmdb";
 import type {
     MediaType,
     DbUser,
@@ -15,7 +16,8 @@ import type {
     AddSeriesCheckinInput,
     AbandonSeriesInput,
     CompleteSeriesInput,
-    MovieReviewInput
+    MovieReviewInput,
+    WatchProvider
 } from "@/types";
 
 export type {
@@ -356,17 +358,85 @@ export async function updateUser(input: {
 /* Lista de Interesse (Watchlist)                                     */
 /* ------------------------------------------------------------------ */
 
+function parseJsonArray<T>(raw: string | null | undefined): T[] {
+    if (!raw) return [];
+    try {
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? (parsed as T[]) : [];
+    } catch {
+        return [];
+    }
+}
+
+function sanitizeWatchProviders(providers: unknown): WatchProvider[] {
+    if (!Array.isArray(providers)) return [];
+    const seen = new Set<number>();
+    const clean: WatchProvider[] = [];
+    for (const p of providers) {
+        if (
+            p &&
+            typeof p === "object" &&
+            typeof (p as WatchProvider).id === "number" &&
+            typeof (p as WatchProvider).name === "string" &&
+            typeof (p as WatchProvider).logoPath === "string"
+        ) {
+            const item = p as WatchProvider;
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+            clean.push({
+                id: item.id,
+                name: item.name.slice(0, 80),
+                logoPath: item.logoPath.slice(0, 300)
+            });
+            if (clean.length >= 20) break;
+        }
+    }
+    return clean;
+}
+
+function serializeWatchlistItem(item: {
+    id: string;
+    tmdbId: string;
+    title: string;
+    posterPath: string;
+    genres: string;
+    runtime: number | null;
+    releaseDate: string | null;
+    overview: string | null;
+    addedById: string;
+    mediaType: string;
+    numberOfSeasons: number | null;
+    numberOfEpisodes: number | null;
+    votedByIds?: string | null;
+    watchProviders?: string | null;
+    providersUpdatedAt?: Date | null;
+}): DbWatchlistItem {
+    return {
+        id: item.id,
+        tmdbId: item.tmdbId,
+        title: item.title,
+        posterPath: item.posterPath,
+        genres: parseJsonArray<string>(item.genres),
+        runtime: item.runtime,
+        releaseDate: item.releaseDate,
+        overview: item.overview,
+        addedById: item.addedById,
+        mediaType: (item.mediaType as MediaType) || "movie",
+        numberOfSeasons: item.numberOfSeasons,
+        numberOfEpisodes: item.numberOfEpisodes,
+        votedByIds: parseJsonArray<string>(item.votedByIds),
+        watchProviders: sanitizeWatchProviders(parseJsonArray<WatchProvider>(item.watchProviders)),
+        providersUpdatedAt: item.providersUpdatedAt ? item.providersUpdatedAt.toISOString() : null
+    };
+}
+
 /** Busca todos os itens da watchlist */
 export async function getWatchlist(): Promise<DbWatchlistItem[]> {
     const items = await prisma.watchlistItem.findMany({
         orderBy: { createdAt: "desc" }
     });
 
-    return items.map((item) => ({
-        ...item,
-        genres: JSON.parse(item.genres || "[]") as string[],
-        mediaType: (item.mediaType as MediaType) || "movie"
-    }));
+    return items.map(serializeWatchlistItem);
 }
 
 /** Adiciona um item (filme ou série) à watchlist */
@@ -382,6 +452,8 @@ export async function addToWatchlist(input: {
     mediaType?: "movie" | "tv";
     numberOfSeasons?: number;
     numberOfEpisodes?: number;
+    votedByIds?: string[];
+    watchProviders?: WatchProvider[];
 }): Promise<DbWatchlistItem> {
     let targetUserId = input.addedById?.trim();
     if (targetUserId) {
@@ -421,6 +493,11 @@ export async function addToWatchlist(input: {
     assert(!existing, "Esta obra já está na lista de interesse.");
 
     const safeGenres = Array.isArray(input.genres) ? validateGenres(input.genres) : [];
+    const safeVotes = Array.isArray(input.votedByIds)
+        ? Array.from(new Set(input.votedByIds.filter((v) => typeof v === "string" && v.trim().length > 0)))
+        : [];
+    const hasProviders = Array.isArray(input.watchProviders);
+    const safeProviders = hasProviders ? sanitizeWatchProviders(input.watchProviders) : null;
 
     const item = await prisma.watchlistItem.create({
         data: {
@@ -434,18 +511,126 @@ export async function addToWatchlist(input: {
             addedById: targetUserId,
             mediaType: resolvedMediaType,
             numberOfSeasons: input.numberOfSeasons ?? null,
-            numberOfEpisodes: input.numberOfEpisodes ?? null
+            numberOfEpisodes: input.numberOfEpisodes ?? null,
+            votedByIds: JSON.stringify(safeVotes),
+            watchProviders: safeProviders ? JSON.stringify(safeProviders) : null,
+            providersUpdatedAt: safeProviders ? new Date() : null
         }
     });
 
     revalidatePath("/lista-de-interesse");
     revalidatePath("/");
 
-    return {
-        ...item,
-        genres: JSON.parse(item.genres || "[]") as string[],
-        mediaType: (item.mediaType as MediaType) || "movie"
-    };
+    return serializeWatchlistItem(item);
+}
+
+/** Alterna o voto "Quero ver!" de um usuário em um item da Watchlist (Match do Casal) */
+export async function toggleWatchlistVote(
+    tmdbId: string,
+    mediaType: MediaType,
+    userId: string
+): Promise<DbWatchlistItem> {
+    assert(isNonEmptyString(tmdbId), "ID da obra inválido.");
+    assert(isNonEmptyString(userId), "ID do usuário inválido.");
+
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+    assert(user, "Usuário não encontrado.");
+
+    const resolvedMediaType: MediaType = mediaType === "tv" ? "tv" : "movie";
+    const existing = await prisma.watchlistItem.findUnique({
+        where: {
+            tmdbId_mediaType: {
+                tmdbId,
+                mediaType: resolvedMediaType
+            }
+        }
+    });
+    assert(existing, "Item não encontrado na lista de interesse.");
+
+    const currentVotes = parseJsonArray<string>(existing.votedByIds);
+    const nextVotes = currentVotes.includes(userId)
+        ? currentVotes.filter((id) => id !== userId)
+        : [...currentVotes, userId];
+
+    const updated = await prisma.watchlistItem.update({
+        where: { id: existing.id },
+        data: { votedByIds: JSON.stringify(nextVotes) }
+    });
+
+    revalidatePath("/lista-de-interesse");
+    return serializeWatchlistItem(updated);
+}
+
+/** Atualiza os streamings BR (flatrate) cacheados de um item específico da Watchlist */
+export async function updateWatchlistProviders(
+    tmdbId: string,
+    mediaType: MediaType,
+    providers: WatchProvider[]
+): Promise<DbWatchlistItem> {
+    const resolvedMediaType: MediaType = mediaType === "tv" ? "tv" : "movie";
+    const existing = await prisma.watchlistItem.findUnique({
+        where: {
+            tmdbId_mediaType: {
+                tmdbId,
+                mediaType: resolvedMediaType
+            }
+        }
+    });
+    assert(existing, "Item não encontrado na lista de interesse.");
+
+    const cleanProviders = sanitizeWatchProviders(providers);
+    const updated = await prisma.watchlistItem.update({
+        where: { id: existing.id },
+        data: {
+            watchProviders: JSON.stringify(cleanProviders),
+            providersUpdatedAt: new Date()
+        }
+    });
+
+    revalidatePath("/lista-de-interesse");
+    return serializeWatchlistItem(updated);
+}
+
+const PROVIDERS_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 dias
+
+/** Sincroniza os streamings BR (via TMDB) para itens da Watchlist sem cache ou vencidos */
+export async function syncWatchlistProviders(force = false): Promise<DbWatchlistItem[]> {
+    const items = await prisma.watchlistItem.findMany({
+        orderBy: { createdAt: "desc" }
+    });
+
+    const now = Date.now();
+    const targets = items.filter(
+        (item) =>
+            force ||
+            !item.providersUpdatedAt ||
+            now - item.providersUpdatedAt.getTime() > PROVIDERS_TTL_MS
+    );
+
+    if (targets.length === 0) {
+        return items.map(serializeWatchlistItem);
+    }
+
+    await Promise.all(
+        targets.map(async (item) => {
+            try {
+                const mediaType: MediaType = item.mediaType === "tv" ? "tv" : "movie";
+                const providers = await getWatchProvidersBr(item.tmdbId, mediaType);
+                await prisma.watchlistItem.update({
+                    where: { id: item.id },
+                    data: {
+                        watchProviders: JSON.stringify(sanitizeWatchProviders(providers)),
+                        providersUpdatedAt: new Date()
+                    }
+                });
+            } catch {
+                // Ignora falhas pontuais da API TMDB sem derrubar os demais itens
+            }
+        })
+    );
+
+    revalidatePath("/lista-de-interesse");
+    return getWatchlist();
 }
 
 /** Remove um item da watchlist (pelo tmdbId e opcionalmente mediaType para evitar colisão entre filmes e séries) */
@@ -1369,6 +1554,17 @@ export async function importData(
                     mediaType: item.mediaType || "movie",
                     numberOfSeasons: item.numberOfSeasons ?? null,
                     numberOfEpisodes: item.numberOfEpisodes ?? null,
+                    votedByIds: JSON.stringify(
+                        Array.isArray(item.votedByIds)
+                            ? item.votedByIds.filter((uid) => raw.users.some((u) => u.id === uid))
+                            : []
+                    ),
+                    watchProviders: Array.isArray(item.watchProviders)
+                        ? JSON.stringify(sanitizeWatchProviders(item.watchProviders))
+                        : null,
+                    providersUpdatedAt: item.providersUpdatedAt
+                        ? new Date(item.providersUpdatedAt)
+                        : null,
                     addedById: item.addedById && raw.users.some((u) => u.id === item.addedById) ? item.addedById : firstUser.id
                 }
             })
@@ -1615,6 +1811,25 @@ export async function mergeData(
                     mediaType: item.mediaType || "movie",
                     numberOfSeasons: item.numberOfSeasons ?? null,
                     numberOfEpisodes: item.numberOfEpisodes ?? null,
+                    votedByIds: JSON.stringify(
+                        Array.isArray(item.votedByIds)
+                            ? Array.from(
+                                  new Set(
+                                      item.votedByIds.map((uid) =>
+                                          uid === importUser1Id
+                                              ? defaultRecommenderId
+                                              : secondRecommenderId
+                                      )
+                                  )
+                              )
+                            : []
+                    ),
+                    watchProviders: Array.isArray(item.watchProviders)
+                        ? JSON.stringify(sanitizeWatchProviders(item.watchProviders))
+                        : null,
+                    providersUpdatedAt: item.providersUpdatedAt
+                        ? new Date(item.providersUpdatedAt)
+                        : null,
                     addedById: addedBy
                 }
             });

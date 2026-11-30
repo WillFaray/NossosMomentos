@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Dices, Film, FilterX, ListPlus, Search, Tv, X } from "lucide-react";
+import { Dices, Film, FilterX, Heart, ListPlus, RefreshCw, Search, Tv, X } from "lucide-react";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { DropdownOption, DropdownSelect } from "@/components/ui/DropdownSelect";
 import { MovieCard } from "@/components/ui/MovieCard";
@@ -17,20 +17,67 @@ import { cn } from "@/lib/cn";
 import { getMediaKey, normalizeSearchText } from "@/lib/utils";
 import type { Movie } from "@/types";
 
-type WatchlistSort = "default" | "title-asc" | "title-desc" | "runtime-asc" | "runtime-desc";
+type WatchlistSort =
+    | "default"
+    | "matches-first"
+    | "title-asc"
+    | "title-desc"
+    | "runtime-asc"
+    | "runtime-desc";
 
 export default function WatchlistPage() {
-    const { watchlist, users, removeFromWatchlist } = useReviews();
+    const {
+        watchlist,
+        users,
+        removeFromWatchlist,
+        toggleWatchlistVote,
+        syncWatchlistProviders
+    } = useReviews();
     const [rouletteOpen, setRouletteOpen] = useState(false);
-    const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
+    const [selectedMovieKey, setSelectedMovieKey] = useState<string | null>(null);
     const [selectedMediaType, setSelectedMediaType] =
         useState<RouletteMediaFilter>("all");
+    const [matchesOnly, setMatchesOnly] = useState(false);
+    const [selectedProvider, setSelectedProvider] = useState<string>("all");
+    const [syncingProviders, setSyncingProviders] = useState(false);
     const [searchQuery, setSearchQuery] = useState("");
     const searchInputRef = useRef<HTMLInputElement>(null);
+    const syncedOnceRef = useRef(false);
     const [selectedGenre, setSelectedGenre] = useState<string>("all");
     const [selectedAddedBy, setSelectedAddedBy] = useState<string>("all");
     const [selectedDuration, setSelectedDuration] = useState<DurationFilter>("all");
     const [sortBy, setSortBy] = useState<WatchlistSort>("default");
+
+    const selectedMovie = useMemo<Movie | null>(() => {
+        if (!selectedMovieKey) return null;
+        return (
+            watchlist.find((m) => getMediaKey(m.id, m.mediaType) === selectedMovieKey) ??
+            null
+        );
+    }, [watchlist, selectedMovieKey]);
+
+    // Sincroniza silenciosamente streamings BR que ainda não têm cache no SQLite
+    useEffect(() => {
+        if (syncedOnceRef.current || watchlist.length === 0) return;
+        const needsSync = watchlist.some((m) => !m.providersUpdatedAt);
+        if (!needsSync) {
+            syncedOnceRef.current = true;
+            return;
+        }
+        syncedOnceRef.current = true;
+        setSyncingProviders(true);
+        syncWatchlistProviders(false).finally(() => setSyncingProviders(false));
+    }, [watchlist, syncWatchlistProviders]);
+
+    const handleRefreshProviders = async () => {
+        if (syncingProviders || watchlist.length === 0) return;
+        setSyncingProviders(true);
+        try {
+            await syncWatchlistProviders(true);
+        } finally {
+            setSyncingProviders(false);
+        }
+    };
 
     // Atalho "/" para focar rapidamente o filtro interno da lista de interesse
     useEffect(() => {
@@ -61,6 +108,14 @@ export default function WatchlistPage() {
 
     const userMap = useMemo(() => new Map(users.map((u) => [u.id, u])), [users]);
 
+    const isCoupleMatch = (m: Movie) =>
+        users.length === 2 && users.every((u) => (m.votedByIds ?? []).includes(u.id));
+
+    const matchCount = useMemo(
+        () => watchlist.filter((m) => users.length === 2 && users.every((u) => (m.votedByIds ?? []).includes(u.id))).length,
+        [watchlist, users]
+    );
+
     // Gêneros disponíveis na lista com contagem
     const availableGenres = useMemo(() => {
         const map = new Map<string, number>();
@@ -73,6 +128,29 @@ export default function WatchlistPage() {
             .sort(([a], [b]) => a.localeCompare(b, "pt-BR"))
             .map(([genre, count]) => ({ genre, count }));
     }, [watchlist]);
+
+    // Streamings BR disponíveis nos itens da watchlist
+    const availableProviders = useMemo(() => {
+        const map = new Map<string, number>();
+        watchlist.forEach((m) => {
+            (m.watchProviders ?? []).forEach((p) => {
+                map.set(p.name, (map.get(p.name) ?? 0) + 1);
+            });
+        });
+        return Array.from(map.entries())
+            .sort(([a], [b]) => a.localeCompare(b, "pt-BR"))
+            .map(([provider, count]) => ({ provider, count }));
+    }, [watchlist]);
+
+    const providerOptions: DropdownOption<string>[] = useMemo(() => {
+        return [
+            { value: "all", label: "Todos os streamings" },
+            ...availableProviders.map(({ provider, count }) => ({
+                value: provider,
+                label: `${provider} (${count})`
+            }))
+        ];
+    }, [availableProviders]);
 
     const genreOptions: DropdownOption<string>[] = useMemo(() => {
         return [
@@ -103,6 +181,7 @@ export default function WatchlistPage() {
 
     const sortOptions: DropdownOption<WatchlistSort>[] = [
         { value: "default", label: "Ordem padrão" },
+        { value: "matches-first", label: "Matches primeiro" },
         { value: "title-asc", label: "Título (A-Z)" },
         { value: "title-desc", label: "Título (Z-A)" },
         { value: "runtime-asc", label: "Mais curtos" },
@@ -122,10 +201,28 @@ export default function WatchlistPage() {
             const matchesGenre = selectedGenre === "all" || (m.genres ?? []).includes(selectedGenre);
             const matchesUser = selectedAddedBy === "all" || m.addedBy === selectedAddedBy;
             const matchesTime = matchesDuration(m.runtime, selectedDuration);
-            return matchesMedia && matchesTitle && matchesGenre && matchesUser && matchesTime;
+            const matchesStreaming =
+                selectedProvider === "all" ||
+                (m.watchProviders ?? []).some((p) => p.name === selectedProvider);
+            const passesMatch = !matchesOnly || isCoupleMatch(m);
+            return (
+                matchesMedia &&
+                matchesTitle &&
+                matchesGenre &&
+                matchesUser &&
+                matchesTime &&
+                matchesStreaming &&
+                passesMatch
+            );
         });
 
-        if (sortBy === "title-asc") {
+        if (sortBy === "matches-first") {
+            result.sort((a, b) => {
+                const aScore = (isCoupleMatch(a) ? 10 : 0) + (a.votedByIds?.length ?? 0);
+                const bScore = (isCoupleMatch(b) ? 10 : 0) + (b.votedByIds?.length ?? 0);
+                return bScore - aScore;
+            });
+        } else if (sortBy === "title-asc") {
             result.sort((a, b) => a.title.localeCompare(b.title, "pt-BR"));
         } else if (sortBy === "title-desc") {
             result.sort((a, b) => b.title.localeCompare(a.title, "pt-BR"));
@@ -136,10 +233,23 @@ export default function WatchlistPage() {
         }
 
         return result;
-    }, [watchlist, selectedMediaType, searchQuery, selectedGenre, selectedAddedBy, selectedDuration, sortBy]);
+    }, [
+        watchlist,
+        users,
+        selectedMediaType,
+        searchQuery,
+        selectedGenre,
+        selectedAddedBy,
+        selectedDuration,
+        selectedProvider,
+        matchesOnly,
+        sortBy
+    ]);
 
     const hasActiveFilters =
         selectedMediaType !== "all" ||
+        matchesOnly ||
+        selectedProvider !== "all" ||
         searchQuery.trim() !== "" ||
         selectedGenre !== "all" ||
         selectedAddedBy !== "all" ||
@@ -148,6 +258,8 @@ export default function WatchlistPage() {
 
     const clearFilters = () => {
         setSelectedMediaType("all");
+        setMatchesOnly(false);
+        setSelectedProvider("all");
         setSearchQuery("");
         setSelectedGenre("all");
         setSelectedAddedBy("all");
@@ -155,10 +267,14 @@ export default function WatchlistPage() {
         setSortBy("default");
     };
 
+    const handleToggleVote = (movie: Movie, userId: string) => {
+        toggleWatchlistVote(movie.id, movie.mediaType === "tv" ? "tv" : "movie", userId);
+    };
+
     return (
-        <div className="space-y-8">
+        <div className="space-y-6">
             {/* Cabeçalho da página */}
-            <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
                     <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
                         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
@@ -166,22 +282,40 @@ export default function WatchlistPage() {
                         </span>
                         Lista de Interesse
                     </h1>
-                    <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+                    <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
                         {hasActiveFilters
                             ? `Exibindo ${filteredWatchlist.length} de ${watchlist.length} ${watchlist.length === 1 ? "título" : "títulos"}`
-                            : `${watchlist.length} ${watchlist.length === 1 ? "título" : "títulos"} na lista para assistir`}
+                            : `${watchlist.length} ${watchlist.length === 1 ? "título" : "títulos"} na lista para assistir${matchCount > 0 ? ` · ${matchCount} ${matchCount === 1 ? "match" : "matches"}` : ""}`}
                     </p>
                 </div>
 
-                {/* Botão Roleta */}
-                <button
-                    onClick={() => setRouletteOpen(true)}
-                    disabled={watchlist.length === 0}
-                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
-                >
-                    <Dices size={18} />
-                    Roleta
-                </button>
+                {/* Ações do cabeçalho */}
+                <div className="flex items-center gap-2">
+                    {watchlist.length > 0 && (
+                        <button
+                            type="button"
+                            onClick={handleRefreshProviders}
+                            disabled={syncingProviders}
+                            title="Atualizar streamings disponíveis no Brasil (TMDB)"
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-2.5 text-xs font-semibold text-gray-600 shadow-sm ring-1 ring-gray-200 transition-colors hover:bg-gray-50 hover:text-gray-900 disabled:opacity-60 dark:bg-card-dark dark:text-gray-300 dark:ring-gray-800 dark:hover:bg-gray-800 dark:hover:text-white"
+                        >
+                            <RefreshCw
+                                size={14}
+                                className={syncingProviders ? "animate-spin text-indigo-500" : ""}
+                            />
+                            <span className="hidden sm:inline">Streamings</span>
+                        </button>
+                    )}
+                    <button
+                        type="button"
+                        onClick={() => setRouletteOpen(true)}
+                        disabled={watchlist.length === 0}
+                        className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        <Dices size={18} />
+                        Roleta
+                    </button>
+                </div>
             </div>
 
             {/* Busca para adicionar filmes */}
@@ -190,34 +324,68 @@ export default function WatchlistPage() {
             {/* Filtros e Busca interna da Lista */}
             {watchlist.length > 0 && (
                 <div className="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800">
-                    {/* Filtro rápido de Tipo: Todos | Filmes | Séries */}
-                    <div className="inline-flex w-fit rounded-xl bg-gray-100 p-1 dark:bg-gray-800/70">
-                        {(
-                            [
-                                { id: "all", label: "Todos", icon: null },
-                                { id: "movie", label: "Filmes", icon: Film },
-                                { id: "tv", label: "Séries", icon: Tv }
-                            ] as const
-                        ).map((opt) => {
-                            const Icon = opt.icon;
-                            const active = selectedMediaType === opt.id;
-                            return (
-                                <button
-                                    key={opt.id}
-                                    type="button"
-                                    onClick={() => setSelectedMediaType(opt.id)}
-                                    className={cn(
-                                        "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
-                                        active
-                                            ? "bg-white text-indigo-600 shadow-sm dark:bg-card-dark dark:text-indigo-400"
-                                            : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
-                                    )}
-                                >
-                                    {Icon && <Icon size={13} />}
-                                    {opt.label}
-                                </button>
-                            );
-                        })}
+                    {/* Filtro rápido de Tipo: Todos | Filmes | Séries + Apenas Matches */}
+                    <div className="flex flex-wrap items-center justify-between gap-2.5">
+                        <div className="inline-flex w-fit rounded-xl bg-gray-100 p-1 dark:bg-gray-800/70">
+                            {(
+                                [
+                                    { id: "all", label: "Todos", icon: null },
+                                    { id: "movie", label: "Filmes", icon: Film },
+                                    { id: "tv", label: "Séries", icon: Tv }
+                                ] as const
+                            ).map((opt) => {
+                                const Icon = opt.icon;
+                                const active = selectedMediaType === opt.id;
+                                return (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => setSelectedMediaType(opt.id)}
+                                        className={cn(
+                                            "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
+                                            active
+                                                ? "bg-white text-indigo-600 shadow-sm dark:bg-card-dark dark:text-indigo-400"
+                                                : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
+                                        )}
+                                    >
+                                        {Icon && <Icon size={13} />}
+                                        {opt.label}
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {users.length === 2 && (
+                            <button
+                                type="button"
+                                onClick={() => setMatchesOnly((prev) => !prev)}
+                                aria-pressed={matchesOnly}
+                                className={cn(
+                                    "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all",
+                                    matchesOnly
+                                        ? "bg-rose-500 text-white shadow-sm shadow-rose-500/25"
+                                        : "bg-gray-100 text-gray-600 hover:bg-rose-50 hover:text-rose-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-rose-500/15 dark:hover:text-rose-300"
+                                )}
+                            >
+                                <Heart
+                                    size={13}
+                                    className={matchesOnly ? "fill-current" : ""}
+                                />
+                                Apenas Matches
+                                {matchCount > 0 && (
+                                    <span
+                                        className={cn(
+                                            "rounded-full px-1.5 py-0.5 text-[10px] font-bold",
+                                            matchesOnly
+                                                ? "bg-white/20 text-white"
+                                                : "bg-rose-500/15 text-rose-600 dark:text-rose-300"
+                                        )}
+                                    >
+                                        {matchCount}
+                                    </span>
+                                )}
+                            </button>
+                        )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2.5">
@@ -255,8 +423,20 @@ export default function WatchlistPage() {
                             )}
                         </div>
 
+                        {/* Streaming (BR) */}
+                        {availableProviders.length > 0 && (
+                            <div className="w-full sm:w-44">
+                                <DropdownSelect
+                                    value={selectedProvider}
+                                    options={providerOptions}
+                                    onChange={setSelectedProvider}
+                                    ariaLabel="Filtrar por streaming disponível no Brasil"
+                                />
+                            </div>
+                        )}
+
                         {/* Gênero */}
-                        <div className="w-full sm:w-48">
+                        <div className="w-full sm:w-44">
                             <DropdownSelect
                                 value={selectedGenre}
                                 options={genreOptions}
@@ -267,7 +447,7 @@ export default function WatchlistPage() {
 
                         {/* Quem adicionou */}
                         {users.length === 2 && (
-                            <div className="w-full sm:w-44">
+                            <div className="w-full sm:w-40">
                                 <DropdownSelect
                                     value={selectedAddedBy}
                                     options={addedByOptions}
@@ -278,7 +458,7 @@ export default function WatchlistPage() {
                         )}
 
                         {/* Duração */}
-                        <div className="w-full sm:w-40">
+                        <div className="w-full sm:w-36">
                             <DropdownSelect
                                 value={selectedDuration}
                                 options={durationOptions}
@@ -288,7 +468,7 @@ export default function WatchlistPage() {
                         </div>
 
                         {/* Ordenação */}
-                        <div className="w-full sm:w-36">
+                        <div className="w-full sm:w-40">
                             <DropdownSelect
                                 value={sortBy}
                                 options={sortOptions}
@@ -321,8 +501,12 @@ export default function WatchlistPage() {
                                 key={getMediaKey(movie.id, movie.mediaType)}
                                 movie={movie}
                                 index={index}
+                                users={users}
                                 addedByUser={movie.addedBy ? userMap.get(movie.addedBy) : undefined}
-                                onSelect={(m) => setSelectedMovie(m)}
+                                onSelect={(m) =>
+                                    setSelectedMovieKey(getMediaKey(m.id, m.mediaType))
+                                }
+                                onToggleVote={handleToggleVote}
                                 onRemove={(m) =>
                                     removeFromWatchlist(
                                         m.id,
@@ -336,7 +520,9 @@ export default function WatchlistPage() {
                     <div className="flex flex-col items-center justify-center rounded-2xl bg-white py-16 text-center shadow-sm ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800">
                         <FilterX size={40} className="text-gray-300 dark:text-gray-600" />
                         <p className="mt-4 text-sm font-medium text-gray-700 dark:text-gray-300">
-                            {selectedMediaType === "movie"
+                            {matchesOnly
+                                ? "Nenhum Match encontrado com os filtros selecionados."
+                                : selectedMediaType === "movie"
                                 ? "Nenhum filme encontrado com os filtros selecionados."
                                 : selectedMediaType === "tv"
                                 ? "Nenhuma série encontrada com os filtros selecionados."
@@ -364,9 +550,11 @@ export default function WatchlistPage() {
             {/* Modal de Detalhes do Filme na Watchlist */}
             <WatchlistDetailModal
                 open={Boolean(selectedMovie)}
-                onClose={() => setSelectedMovie(null)}
+                onClose={() => setSelectedMovieKey(null)}
                 movie={selectedMovie}
+                users={users}
                 addedByUser={selectedMovie?.addedBy ? userMap.get(selectedMovie.addedBy) : undefined}
+                onToggleVote={handleToggleVote}
                 onRemove={removeFromWatchlist}
             />
 
@@ -380,6 +568,8 @@ export default function WatchlistPage() {
                 initialGenre={selectedGenre}
                 initialAddedBy={selectedAddedBy}
                 initialDuration={selectedDuration}
+                initialProvider={selectedProvider}
+                initialMatchesOnly={matchesOnly}
             />
         </div>
     );

@@ -1,4 +1,4 @@
-import type { Movie, TvSeason, TvShow } from "@/types";
+import type { MediaType, Movie, TrailerVideo, TvSeason, TvShow, WatchProvider } from "@/types";
 
 const TMDB_API_KEY = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
 const TMDB_READ_ACCESS_TOKEN = process.env.TMDB_READ_ACCESS_TOKEN;
@@ -274,4 +274,99 @@ export async function searchMulti(query: string): Promise<Movie[]> {
     }
 
     return items;
+}
+
+interface TMDBWatchProviderItem {
+    provider_id: number;
+    provider_name: string;
+    logo_path: string | null;
+    display_priority?: number;
+}
+
+/**
+ * Retorna apenas os streamings de assinatura (flatrate) disponíveis no Brasil via TMDB.
+ */
+export async function getWatchProvidersBr(
+    id: string | number,
+    mediaType: MediaType = "movie"
+): Promise<WatchProvider[]> {
+    const endpoint = mediaType === "tv" ? `/tv/${id}/watch/providers` : `/movie/${id}/watch/providers`;
+    const data = await tmdbFetch(endpoint);
+    const br = data?.results?.BR;
+    const flatrate: TMDBWatchProviderItem[] = Array.isArray(br?.flatrate) ? br.flatrate : [];
+
+    // Ordena por prioridade e remove variantes duplicadas (ex: "Standard with Ads") quando o principal existe
+    const sorted = [...flatrate].sort(
+        (a, b) => (a.display_priority ?? 999) - (b.display_priority ?? 999)
+    );
+    const seen = new Set<string>();
+    const result: WatchProvider[] = [];
+
+    for (const p of sorted) {
+        if (!p.logo_path || !p.provider_name) continue;
+        const normalizedName = p.provider_name
+            .replace(/\s+(Standard\s+)?with\s+Ads$/i, "")
+            .replace(/\s+Amazon\s+Channel$/i, "")
+            .trim()
+            .toLowerCase();
+        if (seen.has(normalizedName)) continue;
+        seen.add(normalizedName);
+        result.push({
+            id: p.provider_id,
+            name: p.provider_name.replace(/\s+Standard\s+with\s+Ads$/i, "").trim(),
+            logoPath: p.logo_path
+        });
+    }
+
+    return result;
+}
+
+interface TMDBVideoItem {
+    key: string;
+    name: string;
+    site: string;
+    type: string;
+    official?: boolean;
+    iso_639_1?: string;
+}
+
+function pickBestYoutubeTrailer(videos: TMDBVideoItem[]): TrailerVideo | null {
+    const yt = videos.filter(
+        (v) => v.site === "YouTube" && typeof v.key === "string" && /^[A-Za-z0-9_-]{6,20}$/.test(v.key)
+    );
+    if (yt.length === 0) return null;
+
+    const score = (v: TMDBVideoItem): number => {
+        let s = 0;
+        if (v.type === "Trailer") s += 100;
+        else if (v.type === "Teaser") s += 50;
+        if (v.official) s += 20;
+        return s;
+    };
+
+    const best = [...yt].sort((a, b) => score(b) - score(a))[0];
+    return {
+        key: best.key,
+        name: best.name,
+        site: best.site,
+        type: best.type,
+        language: best.iso_639_1
+    };
+}
+
+/**
+ * Busca o melhor trailer oficial no YouTube (prioriza pt-BR e faz fallback para en-US).
+ */
+export async function getTrailerVideo(
+    id: string | number,
+    mediaType: MediaType = "movie"
+): Promise<TrailerVideo | null> {
+    const endpoint = mediaType === "tv" ? `/tv/${id}/videos` : `/movie/${id}/videos`;
+
+    const ptData = await tmdbFetch(endpoint, { language: "pt-BR" });
+    const ptBest = pickBestYoutubeTrailer(Array.isArray(ptData?.results) ? ptData.results : []);
+    if (ptBest) return ptBest;
+
+    const enData = await tmdbFetch(endpoint, { language: "en-US" });
+    return pickBestYoutubeTrailer(Array.isArray(enData?.results) ? enData.results : []);
 }

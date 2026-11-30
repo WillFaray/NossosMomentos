@@ -280,6 +280,22 @@ export async function removeFromWatchlist(
     return { success: true };
 }
 
+export async function toggleWatchlistVote(
+    tmdbId: string,
+    mediaType: "movie" | "tv",
+    userId: string
+): Promise<DbWatchlistItem> {
+    return (await getActions()).toggleWatchlistVote(tmdbId, mediaType, userId);
+}
+
+export async function updateWatchlistProviders(
+    tmdbId: string,
+    mediaType: "movie" | "tv",
+    providers: import("@/types").WatchProvider[]
+): Promise<DbWatchlistItem> {
+    return (await getActions()).updateWatchlistProviders(tmdbId, mediaType, providers);
+}
+
 export async function getUsers(): Promise<DbUser[]> {
     return (await getActions()).getUsers();
 }

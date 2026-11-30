@@ -28,6 +28,8 @@ import {
     deleteSeriesCheckin,
     deleteSeriesProgress,
     removeFromWatchlist,
+    syncWatchlistProviders,
+    toggleWatchlistVote,
     updateMovieReview
 } from "@/lib/actions";
 
@@ -71,6 +73,8 @@ interface ReviewProviderValue {
     deleteEntry: (id: string) => Promise<void>;
     addToWatchlist: (movie: Movie, addedById?: string) => Promise<void>;
     removeFromWatchlist: (id: string, mediaType?: MediaType) => Promise<void>;
+    toggleWatchlistVote: (id: string, mediaType: MediaType, userId: string) => Promise<void>;
+    syncWatchlistProviders: (force?: boolean) => Promise<void>;
     startSeriesProgress: (input: AddSeriesProgressInput) => Promise<DbSeriesProgress>;
     checkinSeries: (input: AddSeriesCheckinInput) => Promise<DbSeriesCheckin>;
     deleteCheckin: (checkinId: string) => Promise<void>;
@@ -101,7 +105,10 @@ function toWatchlistMovie(item: DbWatchlistItem): Movie {
         genres: item.genres,
         mediaType: item.mediaType ?? "movie",
         numberOfSeasons: item.numberOfSeasons ?? undefined,
-        numberOfEpisodes: item.numberOfEpisodes ?? undefined
+        numberOfEpisodes: item.numberOfEpisodes ?? undefined,
+        votedByIds: item.votedByIds ?? [],
+        watchProviders: item.watchProviders ?? [],
+        providersUpdatedAt: item.providersUpdatedAt ?? null
     };
 }
 
@@ -337,6 +344,24 @@ export function ReviewProvider({
                 }
             }
 
+            // Busca streamings BR em paralelo ao adicionar na Lista de Interesse
+            let initialProviders = enrichedMovie.watchProviders;
+            if (!initialProviders) {
+                try {
+                    const extrasRes = await fetch(
+                        `/api/media/${isTv ? "tv" : "movie"}/${enrichedMovie.id}/extras`
+                    );
+                    if (extrasRes.ok) {
+                        const extrasData = await extrasRes.json();
+                        if (Array.isArray(extrasData.providers)) {
+                            initialProviders = extrasData.providers;
+                        }
+                    }
+                } catch {
+                    // Continua sem bloquear adição
+                }
+            }
+
             const created = await addToWatchlist({
                 tmdbId: enrichedMovie.id,
                 title: enrichedMovie.title || enrichedMovie.name || "Obra",
@@ -348,7 +373,8 @@ export function ReviewProvider({
                 addedById,
                 mediaType: isTv ? "tv" : "movie",
                 numberOfSeasons: enrichedMovie.numberOfSeasons,
-                numberOfEpisodes: enrichedMovie.numberOfEpisodes
+                numberOfEpisodes: enrichedMovie.numberOfEpisodes,
+                watchProviders: initialProviders
             });
 
             const watchlistMovie = toWatchlistMovie(created);
@@ -622,6 +648,65 @@ export function ReviewProvider({
         [reportError, reportSuccess, upsertMovieData]
     );
 
+    const toggleWatchlistVoteHandler = useCallback(
+        async (id: string, mediaType: MediaType, userId: string) => {
+            const targetKey = getMediaKey(id, mediaType);
+            // Atualização otimista para sensação instantânea
+            let previousVotes: string[] = [];
+            setWatchlist((prev) =>
+                prev.map((m) => {
+                    if (getMediaKey(m.id, m.mediaType) !== targetKey) return m;
+                    previousVotes = m.votedByIds ?? [];
+                    const hasVoted = previousVotes.includes(userId);
+                    const nextVotes = hasVoted
+                        ? previousVotes.filter((u) => u !== userId)
+                        : [...previousVotes, userId];
+                    return { ...m, votedByIds: nextVotes };
+                })
+            );
+
+            try {
+                const updated = await toggleWatchlistVote(id, mediaType, userId);
+                const mapped = toWatchlistMovie(updated);
+                setWatchlist((prev) =>
+                    prev.map((m) =>
+                        getMediaKey(m.id, m.mediaType) === targetKey ? mapped : m
+                    )
+                );
+            } catch (error) {
+                console.error("Erro ao atualizar voto:", error);
+                // Rollback otimista
+                setWatchlist((prev) =>
+                    prev.map((m) =>
+                        getMediaKey(m.id, m.mediaType) === targetKey
+                            ? { ...m, votedByIds: previousVotes }
+                            : m
+                    )
+                );
+                reportError("Não foi possível salvar o voto na Lista de Interesse.");
+            }
+        },
+        [reportError]
+    );
+
+    const syncWatchlistProvidersHandler = useCallback(
+        async (force = false) => {
+            try {
+                const refreshed = await syncWatchlistProviders(force);
+                setWatchlist(refreshed.map(toWatchlistMovie));
+                if (force) {
+                    reportSuccess("Streamings atualizados com o TMDB (Brasil).");
+                }
+            } catch (error) {
+                console.error("Erro ao sincronizar streamings:", error);
+                if (force) {
+                    reportError("Não foi possível atualizar os streamings agora.");
+                }
+            }
+        },
+        [reportError, reportSuccess]
+    );
+
     const contextValue = useMemo<ReviewProviderValue>(() => ({
         users,
         movies,
@@ -635,6 +720,8 @@ export function ReviewProvider({
         deleteEntry: deleteEntryHandler,
         addToWatchlist: addToWatchlistHandler,
         removeFromWatchlist: removeFromWatchlistHandler,
+        toggleWatchlistVote: toggleWatchlistVoteHandler,
+        syncWatchlistProviders: syncWatchlistProvidersHandler,
         startSeriesProgress: startSeriesProgressHandler,
         checkinSeries: checkinSeriesHandler,
         deleteCheckin: deleteCheckinHandler,
@@ -654,6 +741,8 @@ export function ReviewProvider({
         deleteEntryHandler,
         addToWatchlistHandler,
         removeFromWatchlistHandler,
+        toggleWatchlistVoteHandler,
+        syncWatchlistProvidersHandler,
         startSeriesProgressHandler,
         checkinSeriesHandler,
         deleteCheckinHandler,

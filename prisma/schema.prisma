@@ -24,9 +24,12 @@ model WatchlistItem {
     releaseDate      String?
     overview         String?
     mediaType        String   @default("movie") // "movie" | "tv"
-    numberOfSeasons  Int?
-    numberOfEpisodes Int?
-    createdAt        DateTime @default(now())
+    numberOfSeasons    Int?
+    numberOfEpisodes   Int?
+    votedByIds         String    @default("[]")
+    watchProviders     String?
+    providersUpdatedAt DateTime?
+    createdAt          DateTime  @default(now())
     addedById        String
     addedBy          User     @relation(fields: [addedById], references: [id])
 

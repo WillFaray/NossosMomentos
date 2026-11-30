@@ -22,6 +22,12 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Modal } from "@/components/ui/Modal";
 import { PosterImage } from "@/components/ui/PosterImage";
 import { StarRating } from "@/components/ui/StarRating";
+import {
+    StreamingBadges,
+    TrailerButton,
+    TrailerModal,
+    useMediaExtras
+} from "@/components/ui/TrailerModal";
 import { EditReviewModal } from "./EditReviewModal";
 import type { EntryInput } from "@/components/reviews/ReviewProvider";
 
@@ -47,6 +53,7 @@ export function ReviewDetailModal({
     onDelete
 }: ReviewDetailModalProps) {
     const [editOpen, setEditOpen] = useState(false);
+    const [trailerOpen, setTrailerOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
 
@@ -55,6 +62,7 @@ export function ReviewDetailModal({
         if (!open) {
             setConfirmDelete(false);
             setEditOpen(false);
+            setTrailerOpen(false);
             setDeleting(false);
         }
     }, [open, entry?.review.id]);
@@ -96,6 +104,11 @@ export function ReviewDetailModal({
         () => (entry ? getEntryDurationMinutes(entry) : { minutes: 0, isEstimated: false }),
         [entry]
     );
+    const {
+        providers: streamProviders,
+        trailer,
+        loading: loadingExtras
+    } = useMediaExtras(entry?.movie.id, isTv ? "tv" : "movie", open && Boolean(entry));
 
     return (
         <>
@@ -205,16 +218,33 @@ export function ReviewDetailModal({
                                     )}
                                 </div>
 
-                                <div className="mt-2.5 flex items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
-                                    <Avatar
-                                        src={entry.recommender.avatar}
-                                        name={entry.recommender.name}
-                                        size="sm"
-                                        className="h-5 w-5 text-[9px]"
+                                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-gray-600 dark:text-gray-300">
+                                    <div className="flex items-center gap-2">
+                                        <Avatar
+                                            src={entry.recommender.avatar}
+                                            name={entry.recommender.name}
+                                            size="sm"
+                                            className="h-5 w-5 text-[9px]"
+                                        />
+                                        <UserCheck size={13} className="text-gray-400" />
+                                        Recomendado por {entry.recommender.name}
+                                    </div>
+                                    <TrailerButton
+                                        trailer={trailer}
+                                        loading={loadingExtras}
+                                        onClick={() => setTrailerOpen(true)}
                                     />
-                                    <UserCheck size={13} className="text-gray-400" />
-                                    Recomendado por {entry.recommender.name}
                                 </div>
+
+                                {/* Streamings disponíveis no Brasil (flatrate TMDB) */}
+                                {streamProviders.length > 0 && (
+                                    <div className="mt-3">
+                                        <h4 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                                            Disponível em streaming (BR)
+                                        </h4>
+                                        <StreamingBadges providers={streamProviders} maxVisible={5} />
+                                    </div>
+                                )}
 
                                 {/* Sinopse oficial do TMDB */}
                                 {entry.movie.overview && (
@@ -410,6 +440,16 @@ export function ReviewDetailModal({
                     movie={entry.movie}
                     users={users}
                     onSave={onEdit}
+                />
+            )}
+
+            {/* Modal do trailer embutido */}
+            {entry && (
+                <TrailerModal
+                    open={trailerOpen}
+                    onClose={() => setTrailerOpen(false)}
+                    trailer={trailer}
+                    title={entry.movie.title}
                 />
             )}
         </>
