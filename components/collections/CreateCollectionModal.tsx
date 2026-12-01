@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Download, FolderPlus, Loader2, Search, Sparkles } from "lucide-react";
+import { Download, FolderPlus, Loader2, Search, Sparkles, X } from "lucide-react";
 import type {
     CollectionColor,
     CollectionIcon,
@@ -383,19 +383,31 @@ export function CreateCollectionModal({
                                         />
                                         <input
                                             id={tmdbSearchId}
-                                            type="search"
+                                            type="text"
                                             value={tmdbQuery}
                                             onChange={(e) => setTmdbQuery(e.target.value)}
                                             placeholder="Ex: Senhor dos Anéis, Harry Potter, Toy Story, Duna..."
                                             autoComplete="off"
                                             className="w-full rounded-xl border-0 bg-white py-2.5 pl-10 pr-10 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-white dark:ring-gray-700"
                                         />
-                                        {(searchingTmdb || loadingSaga) && (
-                                            <Loader2
-                                                size={16}
-                                                className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-indigo-500"
-                                            />
-                                        )}
+                                        <div className="absolute inset-y-0 right-3.5 flex items-center">
+                                            {searchingTmdb || loadingSaga ? (
+                                                <Loader2
+                                                    size={16}
+                                                    className="animate-spin text-indigo-500"
+                                                />
+                                            ) : tmdbQuery ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setTmdbQuery("")}
+                                                    className="text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
+                                                    aria-label="Limpar busca"
+                                                    title="Limpar busca"
+                                                >
+                                                    <X size={15} />
+                                                </button>
+                                            ) : null}
+                                        </div>
                                     </div>
                                 </div>
 

@@ -15,6 +15,7 @@ import { WatchlistSearch } from "@/components/watchlist/WatchlistSearch";
 import { WatchlistDetailModal } from "@/components/watchlist/WatchlistDetailModal";
 import { cn } from "@/lib/cn";
 import { getMediaKey, normalizeSearchText } from "@/lib/utils";
+import { dedupeWatchProviders } from "@/lib/providers";
 import type { Movie } from "@/types";
 
 type WatchlistSort =
@@ -129,11 +130,11 @@ export default function WatchlistPage() {
             .map(([genre, count]) => ({ genre, count }));
     }, [watchlist]);
 
-    // Streamings BR disponíveis nos itens da watchlist
+    // Streamings BR disponíveis nos itens da watchlist (deduplicados por marca)
     const availableProviders = useMemo(() => {
         const map = new Map<string, number>();
         watchlist.forEach((m) => {
-            (m.watchProviders ?? []).forEach((p) => {
+            dedupeWatchProviders(m.watchProviders ?? []).forEach((p) => {
                 map.set(p.name, (map.get(p.name) ?? 0) + 1);
             });
         });
@@ -203,7 +204,7 @@ export default function WatchlistPage() {
             const matchesTime = matchesDuration(m.runtime, selectedDuration);
             const matchesStreaming =
                 selectedProvider === "all" ||
-                (m.watchProviders ?? []).some((p) => p.name === selectedProvider);
+                dedupeWatchProviders(m.watchProviders ?? []).some((p) => p.name === selectedProvider);
             const passesMatch = !matchesOnly || isCoupleMatch(m);
             return (
                 matchesMedia &&

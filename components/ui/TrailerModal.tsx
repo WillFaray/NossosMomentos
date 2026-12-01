@@ -6,6 +6,7 @@ import { ExternalLink, Loader2, Play, Tv } from "lucide-react";
 import type { MediaType, TrailerVideo, WatchProvider } from "@/types";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/cn";
+import { dedupeWatchProviders } from "@/lib/providers";
 
 interface MediaExtras {
     providers: WatchProvider[];
@@ -176,7 +177,9 @@ export function StreamingBadges({
         );
     }
 
-    if (providers.length === 0) {
+    const cleanProviders = dedupeWatchProviders(providers);
+
+    if (cleanProviders.length === 0) {
         if (compact) return null;
         return (
             <p className="text-xs text-gray-400 dark:text-gray-500">
@@ -185,8 +188,8 @@ export function StreamingBadges({
         );
     }
 
-    const visible = providers.slice(0, maxVisible);
-    const remaining = providers.length - visible.length;
+    const visible = cleanProviders.slice(0, maxVisible);
+    const remaining = cleanProviders.length - visible.length;
 
     if (compact) {
         return (

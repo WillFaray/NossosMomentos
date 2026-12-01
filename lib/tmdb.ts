@@ -8,6 +8,7 @@ import type {
     TvShow,
     WatchProvider
 } from "@/types";
+import { dedupeWatchProviders } from "@/lib/providers";
 
 const TMDB_API_KEY = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
 const TMDB_READ_ACCESS_TOKEN = process.env.TMDB_READ_ACCESS_TOKEN;
@@ -304,30 +305,21 @@ export async function getWatchProvidersBr(
     const br = data?.results?.BR;
     const flatrate: TMDBWatchProviderItem[] = Array.isArray(br?.flatrate) ? br.flatrate : [];
 
-    // Ordena por prioridade e remove variantes duplicadas (ex: "Standard with Ads") quando o principal existe
+    // Ordena por prioridade e remove variantes duplicadas (ex: Amazon Channel, Premium, with Ads)
     const sorted = [...flatrate].sort(
         (a, b) => (a.display_priority ?? 999) - (b.display_priority ?? 999)
     );
-    const seen = new Set<string>();
-    const result: WatchProvider[] = [];
-
-    for (const p of sorted) {
-        if (!p.logo_path || !p.provider_name) continue;
-        const normalizedName = p.provider_name
-            .replace(/\s+(Standard\s+)?with\s+Ads$/i, "")
-            .replace(/\s+Amazon\s+Channel$/i, "")
-            .trim()
-            .toLowerCase();
-        if (seen.has(normalizedName)) continue;
-        seen.add(normalizedName);
-        result.push({
+    const mapped: WatchProvider[] = sorted
+        .filter((p): p is TMDBWatchProviderItem & { logo_path: string } =>
+            Boolean(p.logo_path && p.provider_name)
+        )
+        .map((p) => ({
             id: p.provider_id,
-            name: p.provider_name.replace(/\s+Standard\s+with\s+Ads$/i, "").trim(),
+            name: p.provider_name,
             logoPath: p.logo_path
-        });
-    }
+        }));
 
-    return result;
+    return dedupeWatchProviders(mapped);
 }
 
 interface TMDBVideoItem {

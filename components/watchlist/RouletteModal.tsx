@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Avatar } from "@/components/ui/Avatar";
 import { PosterImage } from "@/components/ui/PosterImage";
 import { cn } from "@/lib/cn";
+import { dedupeWatchProviders } from "@/lib/providers";
 
 export type DurationFilter = "all" | "short" | "medium" | "long";
 export type RouletteMediaFilter = "all" | "movie" | "tv";
@@ -80,7 +81,7 @@ export function RouletteModal({
     const availableProviders = useMemo(() => {
         const map = new Map<string, string>();
         movies.forEach((m) =>
-            (m.watchProviders ?? []).forEach((p) => {
+            dedupeWatchProviders(m.watchProviders ?? []).forEach((p) => {
                 if (!map.has(p.name)) map.set(p.name, p.name);
             })
         );
@@ -98,7 +99,7 @@ export function RouletteModal({
             const matchesTime = matchesDuration(m.runtime, selectedDuration);
             const matchesStreaming =
                 selectedProvider === "all" ||
-                (m.watchProviders ?? []).some((p) => p.name === selectedProvider);
+                dedupeWatchProviders(m.watchProviders ?? []).some((p) => p.name === selectedProvider);
             const isCoupleMatch =
                 users.length === 2 && users.every((u) => (m.votedByIds ?? []).includes(u.id));
             const passesMatch = !matchesOnly || isCoupleMatch;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
-import { Loader2, Plus, Search, Tv } from "lucide-react";
+import { Loader2, Plus, Search, Tv, X } from "lucide-react";
 import type { DbSeriesProgressWithCheckins, Movie, TvSeason } from "@/types";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
@@ -292,19 +292,31 @@ export function InProgressSection() {
                                     />
                                     <input
                                         id={searchInputId}
-                                        type="search"
+                                        type="text"
                                         value={query}
                                         onChange={(e) => setQuery(e.target.value)}
                                         placeholder="Ex: Severance, Dark, The Last of Us..."
                                         autoComplete="off"
-                                        className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-4 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                                        className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-10 text-sm text-gray-900 focus:border-indigo-500 focus:outline-none dark:border-gray-700 dark:bg-gray-800 dark:text-white"
                                     />
-                                    {searching && (
-                                        <Loader2
-                                            size={16}
-                                            className="absolute right-3.5 top-1/2 -translate-y-1/2 animate-spin text-indigo-500"
-                                        />
-                                    )}
+                                    <div className="absolute inset-y-0 right-3.5 flex items-center">
+                                        {searching ? (
+                                            <Loader2
+                                                size={16}
+                                                className="animate-spin text-indigo-500"
+                                            />
+                                        ) : query ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => setQuery("")}
+                                                className="text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
+                                                aria-label="Limpar busca"
+                                                title="Limpar busca"
+                                            >
+                                                <X size={15} />
+                                            </button>
+                                        ) : null}
+                                    </div>
                                 </div>
                             </div>
 

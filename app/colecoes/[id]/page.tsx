@@ -16,7 +16,8 @@ import {
     Search,
     Star,
     Trash2,
-    Tv
+    Tv,
+    X
 } from "lucide-react";
 import type { MediaType, Movie } from "@/types";
 import { useReviews } from "@/components/reviews/ReviewProvider";
@@ -62,6 +63,7 @@ export default function CollectionDetailPage() {
     const [editOpen, setEditOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [deleted, setDeleted] = useState(false);
     const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -152,6 +154,14 @@ export default function CollectionDetailPage() {
     );
 
     if (users.length !== 2) return null;
+    if (deleted || (deleting && !collection)) {
+        return (
+            <div className="flex min-h-[40vh] items-center justify-center gap-2 text-sm text-gray-500 dark:text-gray-400">
+                <Loader2 size={18} className="animate-spin text-indigo-500" />
+                <span>Voltando para Coleções...</span>
+            </div>
+        );
+    }
     if (!collection) notFound();
 
     const [user1, user2] = users;
@@ -210,10 +220,13 @@ export default function CollectionDetailPage() {
     const handleDeleteCollection = async () => {
         if (deleting) return;
         setDeleting(true);
+        setDeleted(true);
         try {
             await deleteCollection(collection.id);
-            router.push("/colecoes");
-        } finally {
+            router.replace("/colecoes");
+        } catch (error) {
+            console.error("Erro ao excluir coleção:", error);
+            setDeleted(false);
             setDeleting(false);
         }
     };
@@ -411,7 +424,7 @@ export default function CollectionDetailPage() {
                                     className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                                 />
                                 <input
-                                    type="search"
+                                    type="text"
                                     value={tmdbQuery}
                                     onChange={(e) => setTmdbQuery(e.target.value)}
                                     placeholder={
@@ -419,14 +432,27 @@ export default function CollectionDetailPage() {
                                             ? "Buscar série no TMDB para adicionar..."
                                             : "Buscar filme no TMDB para adicionar..."
                                     }
-                                    className="w-full rounded-xl border-0 bg-white py-2 pl-9 pr-9 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-white dark:ring-gray-700"
+                                    autoComplete="off"
+                                    className="w-full rounded-xl border-0 bg-white py-2 pl-9 pr-10 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-white dark:ring-gray-700"
                                 />
-                                {searchingTmdb && (
-                                    <Loader2
-                                        size={16}
-                                        className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-indigo-500"
-                                    />
-                                )}
+                                <div className="absolute inset-y-0 right-3 flex items-center">
+                                    {searchingTmdb ? (
+                                        <Loader2
+                                            size={16}
+                                            className="animate-spin text-indigo-500"
+                                        />
+                                    ) : tmdbQuery ? (
+                                        <button
+                                            type="button"
+                                            onClick={() => setTmdbQuery("")}
+                                            className="text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
+                                            aria-label="Limpar busca"
+                                            title="Limpar busca"
+                                        >
+                                            <X size={15} />
+                                        </button>
+                                    ) : null}
+                                </div>
                             </div>
                         </div>
 
@@ -498,12 +524,26 @@ export default function CollectionDetailPage() {
                                 className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
                             />
                             <input
-                                type="search"
+                                type="text"
                                 value={libraryQuery}
                                 onChange={(e) => setLibraryQuery(e.target.value)}
                                 placeholder="Filtrar títulos já salvos no Histórico ou Lista de Interesse..."
-                                className="w-full rounded-xl border-0 bg-white py-2 pl-9 pr-4 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-white dark:ring-gray-700"
+                                autoComplete="off"
+                                className="w-full rounded-xl border-0 bg-white py-2 pl-9 pr-10 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-white dark:ring-gray-700"
                             />
+                            {libraryQuery && (
+                                <div className="absolute inset-y-0 right-3 flex items-center">
+                                    <button
+                                        type="button"
+                                        onClick={() => setLibraryQuery("")}
+                                        className="text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
+                                        aria-label="Limpar busca"
+                                        title="Limpar busca"
+                                    >
+                                        <X size={15} />
+                                    </button>
+                                </div>
+                            )}
                         </div>
 
                         {libraryCandidates.length > 0 ? (

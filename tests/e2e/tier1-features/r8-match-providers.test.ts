@@ -14,6 +14,7 @@ import {
     mergeData
 } from "../harness";
 import { SAMPLE_MOVIES } from "../fixtures/sample-movies";
+import { dedupeWatchProviders } from "@/lib/providers";
 
 describe("Tier 1 - R8: Match do Casal e Cache de Streamings BR na Watchlist", () => {
     beforeAll(async () => {
@@ -106,5 +107,24 @@ describe("Tier 1 - R8: Match do Casal e Cache de Streamings BR na Watchlist", ()
         const afterMerge = await getWatchlist();
         expect(afterMerge[0].votedByIds?.length).toBe(2);
         expect(afterMerge[0].watchProviders?.[0].name).toBe("Netflix");
+    });
+
+    test("T1-R8-04: Deduplicate TMDB streaming variants (Amazon Channel, Premium, with Ads)", () => {
+        const deduped = dedupeWatchProviders([
+            { id: 582, name: "Paramount+ Amazon Channel", logoPath: "/p1.jpg" },
+            { id: 531, name: "Paramount Plus", logoPath: "/p2.jpg" },
+            { id: 2303, name: "Paramount Plus Premium", logoPath: "/p3.jpg" },
+            { id: 1796, name: "Netflix Standard with Ads", logoPath: "/n1.jpg" },
+            { id: 8, name: "Netflix", logoPath: "/n2.jpg" },
+            { id: 337, name: "Disney Plus", logoPath: "/d1.jpg" },
+            { id: 1825, name: "Max Amazon Channel", logoPath: "/m1.jpg" }
+        ]);
+
+        expect(deduped.map((p) => p.name)).toEqual([
+            "Paramount Plus",
+            "Netflix",
+            "Disney Plus",
+            "Max Amazon Channel"
+        ]);
     });
 });

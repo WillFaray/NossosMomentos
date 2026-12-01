@@ -1170,7 +1170,7 @@ export function AddEntryForm() {
                         {!(isTv && seriesMode === "watching") && (
                             <>
                                 {/* Notas dos usuários */}
-                                <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
+                                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                     <div className="rounded-xl bg-gray-50 p-4 dark:bg-gray-800/50">
                                         <div className="mb-3 flex items-center gap-2">
                                             <Avatar

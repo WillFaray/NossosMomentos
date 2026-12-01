@@ -7,7 +7,6 @@ import { Check, Clock, Heart, Loader2, PlayCircle, PlusCircle, Trash2, Tv, X } f
 import type { Movie, User } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { PosterImage } from "@/components/ui/PosterImage";
-import { StreamingBadges } from "@/components/ui/TrailerModal";
 import { cn } from "@/lib/cn";
 
 interface MovieCardProps {
@@ -38,7 +37,6 @@ export function MovieCard({
     const isTv = movie.mediaType === "tv";
     const votedByIds = movie.votedByIds ?? [];
     const isMatch = users.length === 2 && users.every((u) => votedByIds.includes(u.id));
-    const providers = movie.watchProviders ?? [];
     const addUrl = isTv
         ? `/adicionar?tmdbId=${movie.id}&mediaType=tv`
         : `/adicionar?tmdbId=${movie.id}`;
@@ -241,61 +239,53 @@ export function MovieCard({
                     ))}
                 </div>
 
-                {/* Streamings disponíveis no Brasil */}
-                {providers.length > 0 && (
-                    <div className="pt-1.5">
-                        <StreamingBadges providers={providers} compact maxVisible={4} />
-                    </div>
-                )}
-
-                {/* Voto rápido de 1 toque (Match do Casal) */}
-                {users.length === 2 && onToggleVote && (
-                    <div className="mt-2 flex items-center gap-1.5">
-                        {users.map((u) => {
-                            const voted = votedByIds.includes(u.id);
-                            return (
-                                <button
-                                    key={u.id}
-                                    type="button"
-                                    onClick={(e) => {
-                                        e.stopPropagation();
-                                        onToggleVote(movie, u.id);
-                                    }}
-                                    aria-pressed={voted}
-                                    title={
-                                        voted
-                                            ? `${u.name.split(" ")[0]} marcou interesse (clique para remover)`
-                                            : `Marcar interesse de ${u.name.split(" ")[0]}`
-                                    }
-                                    className={cn(
-                                        "inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition-all",
-                                        voted
-                                            ? "bg-rose-500/15 text-rose-600 ring-1 ring-rose-400/50 hover:bg-rose-500/20 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-500/40"
-                                            : "bg-gray-100/80 text-gray-500 hover:bg-gray-200/80 hover:text-gray-700 dark:bg-gray-800/70 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
-                                    )}
-                                >
-                                    <Avatar
-                                        src={u.avatar}
-                                        name={u.name}
-                                        size="sm"
-                                        className="h-3.5 w-3.5 shrink-0 text-[6px]"
-                                    />
-                                    <span className="truncate">{u.name.split(" ")[0]}</span>
-                                    <Heart
-                                        size={10}
+                {/* Rodapé alinhado: Voto rápido (Match) + Ações */}
+                <div className="mt-auto space-y-2.5 pt-3">
+                    {users.length === 2 && onToggleVote && (
+                        <div className="flex items-center gap-1.5">
+                            {users.map((u) => {
+                                const voted = votedByIds.includes(u.id);
+                                return (
+                                    <button
+                                        key={u.id}
+                                        type="button"
+                                        onClick={(e) => {
+                                            e.stopPropagation();
+                                            onToggleVote(movie, u.id);
+                                        }}
+                                        aria-pressed={voted}
+                                        title={
+                                            voted
+                                                ? `${u.name.split(" ")[0]} marcou interesse (clique para remover)`
+                                                : `Marcar interesse de ${u.name.split(" ")[0]}`
+                                        }
                                         className={cn(
-                                            "shrink-0",
-                                            voted ? "fill-rose-500 text-rose-500 dark:fill-rose-400 dark:text-rose-400" : "opacity-50"
+                                            "inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition-all",
+                                            voted
+                                                ? "bg-rose-500/15 text-rose-600 ring-1 ring-rose-400/50 hover:bg-rose-500/20 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-500/40"
+                                                : "bg-gray-100/80 text-gray-500 hover:bg-gray-200/80 hover:text-gray-700 dark:bg-gray-800/70 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
                                         )}
-                                    />
-                                </button>
-                            );
-                        })}
-                    </div>
-                )}
+                                    >
+                                        <Avatar
+                                            src={u.avatar}
+                                            name={u.name}
+                                            size="sm"
+                                            className="h-3.5 w-3.5 shrink-0 text-[6px]"
+                                        />
+                                        <span className="truncate">{u.name.split(" ")[0]}</span>
+                                        <Heart
+                                            size={10}
+                                            className={cn(
+                                                "shrink-0",
+                                                voted ? "fill-rose-500 text-rose-500 dark:fill-rose-400 dark:text-rose-400" : "opacity-50"
+                                            )}
+                                        />
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    )}
 
-                {/* Ações rápidas */}
-                <div className="mt-auto pt-3">
                     <div className="flex items-center gap-1.5 border-t border-gray-100 pt-2.5 dark:border-gray-800">
                         {isTv ? (
                             <>

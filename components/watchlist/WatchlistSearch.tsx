@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Film, Loader2, Plus, Search, Tv } from "lucide-react";
+import { CheckCircle2, Film, Loader2, Plus, Search, Tv, X } from "lucide-react";
 import type { MediaType, Movie } from "@/types";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Avatar } from "@/components/ui/Avatar";
@@ -203,7 +203,7 @@ export function WatchlistSearch() {
                 />
                 <input
                     id={searchInputId}
-                    type="search"
+                    type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder={
@@ -217,11 +217,21 @@ export function WatchlistSearch() {
                     spellCheck={false}
                     className="w-full rounded-xl border-0 bg-white py-2.5 pl-10 pr-10 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 transition placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-gray-100 dark:ring-gray-700"
                 />
-                {loading && (
-                    <div className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center justify-center">
+                <div className="absolute inset-y-0 right-3 flex items-center">
+                    {loading ? (
                         <Loader2 size={18} className="animate-spin text-gray-400" />
-                    </div>
-                )}
+                    ) : query ? (
+                        <button
+                            type="button"
+                            onClick={() => setQuery("")}
+                            className="text-gray-400 transition-colors hover:text-gray-600 dark:hover:text-gray-200"
+                            aria-label="Limpar busca"
+                            title="Limpar busca"
+                        >
+                            <X size={16} />
+                        </button>
+                    ) : null}
+                </div>
             </div>
 
             {error && <p className="mt-2 text-sm text-red-500">{error}</p>}

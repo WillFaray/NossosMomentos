@@ -1,8 +1,8 @@
 "use client";
 
 import { useId } from "react";
+import { MessageSquare } from "lucide-react";
 import type { User } from "@/types";
-import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/lib/cn";
 
 interface DualReviewInputProps {
@@ -116,20 +116,18 @@ export function DualReviewInput({
                 </>
             ) : (
                 <div className="space-y-2">
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         {/* Pessoa 1 */}
-                        <div className="rounded-xl bg-gray-50/90 p-3 ring-1 ring-gray-200/70 dark:bg-gray-800/40 dark:ring-gray-700/60">
+                        <div className="rounded-xl bg-gray-50 p-4 dark:bg-gray-800/50">
                             <label
                                 htmlFor={user1Id}
-                                className="mb-2 flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-200"
+                                className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-200"
                             >
-                                <Avatar
-                                    src={user1.avatar}
-                                    name={user1.name}
-                                    size="sm"
-                                    className="h-5 w-5 text-[8px]"
+                                <MessageSquare
+                                    size={13}
+                                    className="text-indigo-500 dark:text-indigo-400"
                                 />
-                                {user1.name.split(" ")[0]}
+                                Comentário de {user1.name.split(" ")[0]}
                             </label>
                             <textarea
                                 id={user1Id}
@@ -147,18 +145,16 @@ export function DualReviewInput({
                         </div>
 
                         {/* Pessoa 2 */}
-                        <div className="rounded-xl bg-gray-50/90 p-3 ring-1 ring-gray-200/70 dark:bg-gray-800/40 dark:ring-gray-700/60">
+                        <div className="rounded-xl bg-gray-50 p-4 dark:bg-gray-800/50">
                             <label
                                 htmlFor={user2Id}
-                                className="mb-2 flex items-center gap-2 text-xs font-semibold text-gray-700 dark:text-gray-200"
+                                className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-gray-700 dark:text-gray-200"
                             >
-                                <Avatar
-                                    src={user2.avatar}
-                                    name={user2.name}
-                                    size="sm"
-                                    className="h-5 w-5 text-[8px]"
+                                <MessageSquare
+                                    size={13}
+                                    className="text-amber-500 dark:text-amber-400"
                                 />
-                                {user2.name.split(" ")[0]}
+                                Comentário de {user2.name.split(" ")[0]}
                             </label>
                             <textarea
                                 id={user2Id}
