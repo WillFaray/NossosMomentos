@@ -223,7 +223,7 @@ export function StreamingBadges({
             {visible.map((p) => (
                 <span
                     key={p.id}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-gray-100/90 py-1 pl-1 pr-2.5 text-xs font-medium text-gray-700 ring-1 ring-gray-200/70 dark:bg-gray-800/80 dark:text-gray-200 dark:ring-gray-700/70"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white py-1 pl-1 pr-2.5 text-xs font-medium text-gray-700 shadow-sm ring-1 ring-gray-200/80 dark:bg-card-dark dark:text-gray-200 dark:ring-gray-700/80"
                 >
                     <span className="relative h-5 w-5 shrink-0 overflow-hidden rounded">
                         <Image

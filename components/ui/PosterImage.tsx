@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { Film, Tv } from "lucide-react";
 import { getPosterUrl } from "@/lib/utils";
@@ -27,17 +27,34 @@ export function PosterImage({
     compactFallback = false,
     className
 }: PosterImageProps) {
+    const src = posterPath ? getPosterUrl(posterPath, quality) : null;
+    const imgRef = useRef<HTMLImageElement | null>(null);
+    const prevSrcRef = useRef<string | null>(src);
     const [loaded, setLoaded] = useState(false);
     const [failed, setFailed] = useState(false);
 
     useEffect(() => {
-        setLoaded(false);
-        setFailed(false);
-    }, [posterPath]);
+        if (prevSrcRef.current !== src) {
+            prevSrcRef.current = src;
+            setLoaded(false);
+            setFailed(false);
+        }
+
+        // Imagens já presentes no cache do navegador (ex: card -> modal) podem já estar completas no mount
+        const img = imgRef.current;
+        if (img && img.complete) {
+            if (img.naturalWidth > 0) {
+                setLoaded(true);
+                setFailed(false);
+            } else {
+                setFailed(true);
+            }
+        }
+    }, [src]);
 
     const Icon = isTv ? Tv : Film;
 
-    if (!posterPath || failed) {
+    if (!src || failed) {
         return (
             <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-gray-100 p-1.5 text-center text-gray-400 dark:bg-gray-800/90 dark:text-gray-500">
                 <Icon size={compactFallback ? 14 : 20} strokeWidth={1.75} aria-hidden="true" />
@@ -59,12 +76,17 @@ export function PosterImage({
                 </div>
             )}
             <Image
-                src={getPosterUrl(posterPath, quality)}
+                ref={imgRef}
+                src={src}
                 alt={alt}
                 fill
                 sizes={sizes}
                 priority={priority}
-                onLoad={() => setLoaded(true)}
+                onLoad={(e) => {
+                    if (e.currentTarget.naturalWidth > 0) {
+                        setLoaded(true);
+                    }
+                }}
                 onError={() => setFailed(true)}
                 className={cn(
                     "object-cover transition-opacity duration-300",

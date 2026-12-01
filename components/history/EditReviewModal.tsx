@@ -302,7 +302,7 @@ export function EditReviewModal({
                                         value={runtimePerEpisode}
                                         onChange={(e) => setRuntimePerEpisode(e.target.value)}
                                         disabled={saving}
-                                        className="w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-gray-100 dark:ring-gray-700"
+                                        className="w-full rounded-xl border-0 bg-white py-2.5 pl-3.5 pr-12 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 transition [appearance:textfield] focus:outline-none focus:ring-2 focus:ring-indigo-500 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none dark:bg-card-dark dark:text-gray-100 dark:ring-gray-700"
                                     />
                                     <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">
                                         min
@@ -336,7 +336,7 @@ export function EditReviewModal({
                                     onChange={(e) => setRuntime(e.target.value)}
                                     disabled={saving}
                                     placeholder="Duração em minutos (ex: 120)"
-                                    className="w-full rounded-xl border-0 bg-white px-3.5 py-2.5 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:bg-card-dark dark:text-gray-100 dark:ring-gray-700"
+                                    className="w-full rounded-xl border-0 bg-white py-2.5 pl-3.5 pr-12 text-sm text-gray-900 shadow-sm ring-1 ring-gray-200 transition [appearance:textfield] focus:outline-none focus:ring-2 focus:ring-indigo-500 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none dark:bg-card-dark dark:text-gray-100 dark:ring-gray-700"
                                 />
                                 <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-gray-400">
                                     min

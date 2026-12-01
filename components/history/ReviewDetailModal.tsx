@@ -138,8 +138,8 @@ export function ReviewDetailModal({
                 {entry && (
                     <div className="flex max-h-[85vh] flex-col overflow-y-auto animate-slideUp sm:flex-row">
                         {/* Poster em proporção 2:3 real sem corte lateral */}
-                        <div className="flex shrink-0 flex-col items-center justify-start bg-gray-50/80 p-5 pb-0 sm:w-52 sm:p-6 sm:pr-2 dark:bg-white/[0.02]">
-                            <div className="relative aspect-[2/3] w-36 overflow-hidden rounded-2xl bg-gray-200 shadow-md ring-1 ring-gray-200/80 sm:w-full dark:bg-gray-800 dark:ring-gray-700">
+                        <div className="flex shrink-0 flex-col items-center justify-start bg-gray-50/80 p-5 pb-0 sm:w-56 sm:p-6 dark:bg-white/[0.02]">
+                            <div className="relative aspect-[2/3] w-40 overflow-hidden rounded-2xl bg-gray-200 shadow-md ring-1 ring-gray-200/80 sm:w-full dark:bg-gray-800 dark:ring-gray-700">
                                 <PosterImage
                                     posterPath={entry.movie.poster_path}
                                     alt={entry.movie.title}
@@ -260,8 +260,8 @@ export function ReviewDetailModal({
 
                                 {/* Streamings disponíveis no Brasil (flatrate TMDB) */}
                                 {streamProviders.length > 0 && (
-                                    <div className="mt-3">
-                                        <h4 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                                    <div className="mt-3.5 rounded-xl bg-gray-50/80 p-3 ring-1 ring-gray-200/70 dark:bg-gray-800/40 dark:ring-gray-700/60">
+                                        <h4 className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                                             Disponível em streaming (BR)
                                         </h4>
                                         <StreamingBadges providers={streamProviders} maxVisible={5} />

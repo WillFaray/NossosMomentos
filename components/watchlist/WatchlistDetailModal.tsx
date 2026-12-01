@@ -88,8 +88,8 @@ export function WatchlistDetailModal({
             >
                 <div className="flex max-h-[85vh] flex-col overflow-y-auto animate-slideUp sm:flex-row">
                     {/* Coluna lateral com pôster 2:3 real sem corte lateral */}
-                    <div className="flex shrink-0 flex-col items-center justify-start gap-3 bg-gray-50/80 p-5 pb-0 sm:w-52 sm:p-6 sm:pr-2 dark:bg-white/[0.02]">
-                        <div className="relative aspect-[2/3] w-36 overflow-hidden rounded-2xl bg-gray-200 shadow-md ring-1 ring-gray-200/80 sm:w-full dark:bg-gray-800 dark:ring-gray-700">
+                    <div className="flex shrink-0 flex-col items-center justify-start gap-3 bg-gray-50/80 p-5 pb-0 sm:w-56 sm:p-6 dark:bg-white/[0.02]">
+                        <div className="relative aspect-[2/3] w-40 overflow-hidden rounded-2xl bg-gray-200 shadow-md ring-1 ring-gray-200/80 sm:w-full dark:bg-gray-800 dark:ring-gray-700">
                             <PosterImage
                                 posterPath={movie.poster_path}
                                 alt={movie.title}
@@ -110,7 +110,7 @@ export function WatchlistDetailModal({
                             trailer={trailer}
                             loading={loadingExtras}
                             onClick={() => setTrailerOpen(true)}
-                            className="w-36 justify-center sm:w-full"
+                            className="w-40 justify-center sm:w-full"
                         />
                     </div>
 
@@ -186,8 +186,8 @@ export function WatchlistDetailModal({
                             </div>
 
                             {/* Onde assistir (Streamings BR) */}
-                            <div className="mt-4">
-                                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                            <div className="mt-4 rounded-xl bg-gray-50/80 p-3 ring-1 ring-gray-200/70 dark:bg-gray-800/40 dark:ring-gray-700/60">
+                                <p className="mb-2 text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                                     Onde assistir (Streaming BR)
                                 </p>
                                 <StreamingBadges
@@ -201,10 +201,10 @@ export function WatchlistDetailModal({
                             {users.length === 2 && onToggleVote && (
                                 <div
                                     className={cn(
-                                        "mt-4 rounded-xl p-3 ring-1 transition-colors",
+                                        "mt-3 rounded-xl p-3 ring-1 transition-colors",
                                         isMatch
                                             ? "bg-gradient-to-r from-rose-500/10 to-amber-500/10 ring-rose-400/40 dark:from-rose-500/15 dark:to-amber-500/15"
-                                            : "bg-gray-50/90 ring-gray-200/70 dark:bg-gray-800/40 dark:ring-gray-700/60"
+                                            : "bg-gray-50/80 ring-gray-200/70 dark:bg-gray-800/40 dark:ring-gray-700/60"
                                     )}
                                 >
                                     <div className="mb-2 flex items-center justify-between gap-2">
@@ -264,16 +264,16 @@ export function WatchlistDetailModal({
 
                             {/* Sinopse */}
                             {movie.overview ? (
-                                <div className="mt-4 rounded-xl bg-gray-50/80 p-3 dark:bg-gray-800/40">
-                                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+                                <div className="mt-3 rounded-xl bg-gray-50/80 p-3 ring-1 ring-gray-200/70 dark:bg-gray-800/40 dark:ring-gray-700/60">
+                                    <p className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                                         Sinopse
                                     </p>
-                                    <p className="mt-1 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
+                                    <p className="mt-1.5 text-xs leading-relaxed text-gray-600 dark:text-gray-300">
                                         {movie.overview}
                                     </p>
                                 </div>
                             ) : (
-                                <p className="mt-4 text-xs text-gray-400 dark:text-gray-500">
+                                <p className="mt-3 text-xs text-gray-400 dark:text-gray-500">
                                     Sinopse não disponível para este título.
                                 </p>
                             )}
