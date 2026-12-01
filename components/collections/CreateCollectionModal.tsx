@@ -208,7 +208,7 @@ export function CreateCollectionModal({
 
                 {/* Alternância Manual vs Importar Saga TMDB */}
                 {!isEditing && (
-                    <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 dark:bg-gray-800/70">
+                    <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1 ring-1 ring-gray-200/70 dark:bg-gray-900/90 dark:ring-gray-800">
                         <button
                             type="button"
                             onClick={() => {
@@ -218,8 +218,8 @@ export function CreateCollectionModal({
                             className={cn(
                                 "inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all",
                                 mode === "manual"
-                                    ? "bg-white text-indigo-600 shadow-sm dark:bg-card-dark dark:text-indigo-400"
-                                    : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
+                                    ? "bg-white text-indigo-600 shadow-sm dark:bg-indigo-600 dark:text-white"
+                                    : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
                             )}
                         >
                             <FolderPlus size={14} />
@@ -234,8 +234,8 @@ export function CreateCollectionModal({
                             className={cn(
                                 "inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition-all",
                                 mode === "tmdb"
-                                    ? "bg-white text-indigo-600 shadow-sm dark:bg-card-dark dark:text-indigo-400"
-                                    : "text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-white"
+                                    ? "bg-white text-indigo-600 shadow-sm dark:bg-indigo-600 dark:text-white"
+                                    : "text-gray-600 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white"
                             )}
                         >
                             <Sparkles size={14} />

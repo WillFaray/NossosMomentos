@@ -388,7 +388,8 @@ export default function WatchlistPage() {
                         )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5">
+                    {/* Linha 1: Busca + Ordenação */}
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                         {/* Busca por título */}
                         <div className="relative min-w-[200px] flex-1">
                             <Search
@@ -423,9 +424,22 @@ export default function WatchlistPage() {
                             )}
                         </div>
 
+                        {/* Ordenação */}
+                        <div className="w-full shrink-0 sm:w-48">
+                            <DropdownSelect
+                                value={sortBy}
+                                options={sortOptions}
+                                onChange={setSortBy}
+                                ariaLabel="Ordenar lista de interesse"
+                            />
+                        </div>
+                    </div>
+
+                    {/* Linha 2: Filtros (Streaming BR, Gênero, Quem adicionou, Duração) */}
+                    <div className="flex flex-wrap items-center gap-2.5 border-t border-gray-100 pt-2.5 dark:border-gray-800">
                         {/* Streaming (BR) */}
                         {availableProviders.length > 0 && (
-                            <div className="w-full sm:w-44">
+                            <div className="w-full sm:w-48">
                                 <DropdownSelect
                                     value={selectedProvider}
                                     options={providerOptions}
@@ -436,7 +450,7 @@ export default function WatchlistPage() {
                         )}
 
                         {/* Gênero */}
-                        <div className="w-full sm:w-44">
+                        <div className="w-full sm:w-48">
                             <DropdownSelect
                                 value={selectedGenre}
                                 options={genreOptions}
@@ -447,7 +461,7 @@ export default function WatchlistPage() {
 
                         {/* Quem adicionou */}
                         {users.length === 2 && (
-                            <div className="w-full sm:w-40">
+                            <div className="w-full sm:w-52">
                                 <DropdownSelect
                                     value={selectedAddedBy}
                                     options={addedByOptions}
@@ -458,22 +472,12 @@ export default function WatchlistPage() {
                         )}
 
                         {/* Duração */}
-                        <div className="w-full sm:w-36">
+                        <div className="w-full sm:w-44">
                             <DropdownSelect
                                 value={selectedDuration}
                                 options={durationOptions}
                                 onChange={setSelectedDuration}
                                 ariaLabel="Filtrar por duração"
-                            />
-                        </div>
-
-                        {/* Ordenação */}
-                        <div className="w-full sm:w-40">
-                            <DropdownSelect
-                                value={sortBy}
-                                options={sortOptions}
-                                onChange={setSortBy}
-                                ariaLabel="Ordenar lista de interesse"
                             />
                         </div>
 
