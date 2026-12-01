@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
     CalendarDays,
+    Check,
     Clock,
     ExternalLink,
     FlagOff,
@@ -10,6 +11,7 @@ import {
     Pencil,
     PlayCircle,
     RotateCcw,
+    Share2,
     Trash2,
     Tv,
     UserCheck
@@ -18,6 +20,7 @@ import Link from "next/link";
 import type { HistoryEntry, User } from "@/types";
 import { formatDate } from "@/lib/utils";
 import { formatDuration, getEntryDurationMinutes } from "@/lib/runtime";
+import { exportSessionCardPng } from "@/lib/card-export";
 import { Avatar } from "@/components/ui/Avatar";
 import { Modal } from "@/components/ui/Modal";
 import { PosterImage } from "@/components/ui/PosterImage";
@@ -56,6 +59,8 @@ export function ReviewDetailModal({
     const [trailerOpen, setTrailerOpen] = useState(false);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
+    const [sharingCard, setSharingCard] = useState(false);
+    const [shareDone, setShareDone] = useState(false);
 
     // Reseta estados internos ao fechar ou alternar entre obras
     useEffect(() => {
@@ -64,6 +69,8 @@ export function ReviewDetailModal({
             setEditOpen(false);
             setTrailerOpen(false);
             setDeleting(false);
+            setSharingCard(false);
+            setShareDone(false);
         }
     }, [open, entry?.review.id]);
 
@@ -94,6 +101,21 @@ export function ReviewDetailModal({
             console.error("Erro ao excluir registro:", error);
         } finally {
             setDeleting(false);
+        }
+    };
+
+    const handleShareCard = async () => {
+        if (!entry || sharingCard) return;
+        setSharingCard(true);
+        setShareDone(false);
+        try {
+            await exportSessionCardPng(entry, user1, user2);
+            setShareDone(true);
+            window.setTimeout(() => setShareDone(false), 3000);
+        } catch (error) {
+            console.error("Erro ao gerar card PNG da sessão:", error);
+        } finally {
+            setSharingCard(false);
         }
     };
 
@@ -347,7 +369,7 @@ export function ReviewDetailModal({
                             </div>
 
                             {/* Ações */}
-                            <div className="mt-5 flex flex-wrap items-center justify-end gap-2 border-t border-gray-100 pt-4 dark:border-gray-800">
+                            <div className="mt-5 flex flex-wrap items-center justify-end gap-1.5 border-t border-gray-100 pt-4 dark:border-gray-800">
                                 {confirmDelete ? (
                                     <>
                                         <span className="mr-auto text-sm text-gray-600 dark:text-gray-300">
@@ -385,7 +407,7 @@ export function ReviewDetailModal({
                                             <Link
                                                 href={`/adicionar?tmdbId=${entry.movie.id}`}
                                                 onClick={onClose}
-                                                className="mr-auto inline-flex items-center gap-1.5 rounded-lg bg-purple-50 px-3 py-1.5 text-xs font-semibold text-purple-700 transition-colors hover:bg-purple-100 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:bg-purple-500/20"
+                                                className="mr-auto inline-flex items-center gap-1.5 rounded-lg bg-purple-50 px-2.5 py-1.5 text-xs font-semibold text-purple-700 transition-colors hover:bg-purple-100 dark:bg-purple-500/10 dark:text-purple-300 dark:hover:bg-purple-500/20"
                                                 title="Registrar uma nova sessão deste filme"
                                             >
                                                 <RotateCcw size={13} />
@@ -398,7 +420,7 @@ export function ReviewDetailModal({
                                                 <Link
                                                     href={`/adicionar?tmdbId=${entry.movie.id}&mediaType=tv&mode=watching&season=${entry.review.seasonNumber + 1}`}
                                                     onClick={onClose}
-                                                    className="mr-auto inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
+                                                    className="mr-auto inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
                                                     title={`Iniciar a ${entry.review.seasonNumber + 1}ª temporada`}
                                                 >
                                                     <PlayCircle size={13} />
@@ -408,8 +430,32 @@ export function ReviewDetailModal({
                                         )}
                                         <button
                                             type="button"
+                                            onClick={handleShareCard}
+                                            disabled={sharingCard}
+                                            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-700 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-amber-500/10 dark:text-amber-300 dark:hover:bg-amber-500/20"
+                                            title="Baixar card PNG desta sessão para compartilhar"
+                                        >
+                                            {sharingCard ? (
+                                                <>
+                                                    <Loader2 size={13} className="animate-spin" />
+                                                    Gerando...
+                                                </>
+                                            ) : shareDone ? (
+                                                <>
+                                                    <Check size={13} />
+                                                    Salvo!
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Share2 size={13} />
+                                                    Compartilhar
+                                                </>
+                                            )}
+                                        </button>
+                                        <button
+                                            type="button"
                                             onClick={() => setEditOpen(true)}
-                                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
+                                            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:hover:bg-indigo-500/20"
                                         >
                                             <Pencil size={13} />
                                             Editar
@@ -417,7 +463,7 @@ export function ReviewDetailModal({
                                         <button
                                             type="button"
                                             onClick={() => setConfirmDelete(true)}
-                                            className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+                                            className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
                                         >
                                             <Trash2 size={13} />
                                             Excluir

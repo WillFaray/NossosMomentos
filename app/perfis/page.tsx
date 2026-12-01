@@ -8,6 +8,7 @@ import {
     Flame,
     HeartHandshake,
     Scale,
+    Sparkles,
     Star,
     Trophy,
     Tv,
@@ -19,6 +20,7 @@ import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
 import { ReviewDetailModal } from "@/components/history/ReviewDetailModal";
+import { WrappedModal } from "@/components/wrapped/WrappedModal";
 import { buildHistoryEntries, getPosterUrl } from "@/lib/utils";
 import { cn } from "@/lib/cn";
 import type { Movie, Review, User } from "@/types";
@@ -38,6 +40,7 @@ interface HeadToHeadStats {
 export default function ProfilesPage() {
     const { movies, reviews, users, updateEntry, deleteEntry } = useReviews();
     const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
+    const [wrappedOpen, setWrappedOpen] = useState(false);
 
     const user1 = users[0];
     const user2 = users[1];
@@ -271,16 +274,28 @@ export default function ProfilesPage() {
     return (
         <div className="space-y-6">
             {/* Cabeçalho da página */}
-            <div>
-                <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
-                        <Users size={20} />
-                    </span>
-                    Perfis
-                </h1>
-                <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
-                    Compare avaliações, afinidade e estatísticas da dupla.
-                </p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                    <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+                        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
+                            <Users size={20} />
+                        </span>
+                        Perfis
+                    </h1>
+                    <p className="mt-1.5 text-sm text-gray-500 dark:text-gray-400">
+                        Compare avaliações, afinidade e estatísticas da dupla.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    onClick={() => setWrappedOpen(true)}
+                    disabled={historyEntries.length === 0}
+                    className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-500 hover:to-amber-500 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
+                >
+                    <Sparkles size={16} className="text-amber-300" />
+                    Retrospectiva / Wrapped
+                </button>
             </div>
 
             {/* Cards dos Perfis Individuais */}
@@ -899,6 +914,16 @@ export default function ProfilesPage() {
                 users={users}
                 onEdit={updateEntry}
                 onDelete={deleteEntry}
+            />
+
+            {/* Modal de Retrospectiva / Wrapped */}
+            <WrappedModal
+                open={wrappedOpen}
+                onClose={() => setWrappedOpen(false)}
+                entries={historyEntries}
+                user1={user1}
+                user2={user2}
+                initialPeriod="all"
             />
         </div>
     );

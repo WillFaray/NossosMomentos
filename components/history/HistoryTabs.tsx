@@ -12,6 +12,7 @@ import {
     List,
     RotateCcw,
     Search,
+    Sparkles,
     Star,
     Trophy,
     Tv,
@@ -22,6 +23,7 @@ import { normalizeSearchText } from "@/lib/utils";
 import { getEntryDurationMinutes, formatDuration } from "@/lib/runtime";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { WrappedModal } from "@/components/wrapped/WrappedModal";
 import { HistoryListView } from "./HistoryListView";
 import { HistoryGridView } from "./HistoryGridView";
 import { HistoryCalendarView } from "./HistoryCalendarView";
@@ -69,6 +71,7 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
     const [minRating, setMinRating] = useState<number>(0);
     const [dateFrom, setDateFrom] = useState("");
     const [dateTo, setDateTo] = useState("");
+    const [wrappedOpen, setWrappedOpen] = useState(false);
 
     // Carrega a última aba usada do Histórico no localStorage (seguro para SSR/hydration)
     useEffect(() => {
@@ -440,45 +443,56 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
 
             {/* Banner de Retrospectiva quando um Ano específico está ativo */}
             {showToolbar && yearSummary && (
-                <div className="mb-6 grid grid-cols-2 gap-3 rounded-2xl bg-indigo-50/60 p-4 ring-1 ring-indigo-200/70 dark:bg-indigo-500/5 dark:ring-indigo-500/20 sm:grid-cols-4">
-                    <div>
-                        <p className="text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80">
-                            Sessões em {yearSummary.year}
-                        </p>
-                        <p className="mt-0.5 text-lg font-bold text-gray-900 dark:text-white">
-                            {yearSummary.count} {yearSummary.count === 1 ? "sessão" : "sessões"}
-                        </p>
+                <div className="mb-6 flex flex-col gap-4 rounded-2xl bg-indigo-50/60 p-4 ring-1 ring-indigo-200/70 dark:bg-indigo-500/5 dark:ring-indigo-500/20 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
+                        <div>
+                            <p className="text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80">
+                                Sessões em {yearSummary.year}
+                            </p>
+                            <p className="mt-0.5 text-lg font-bold text-gray-900 dark:text-white">
+                                {yearSummary.count} {yearSummary.count === 1 ? "sessão" : "sessões"}
+                            </p>
+                        </div>
+                        <div>
+                            <p className="flex items-center gap-1 text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80">
+                                <Clock size={11} />
+                                Tempo no ano
+                            </p>
+                            <p className="mt-0.5 text-lg font-bold text-gray-900 dark:text-white">
+                                {yearSummary.formattedTime}
+                            </p>
+                        </div>
+                        <div>
+                            <p className="text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80">
+                                Média de {yearSummary.year}
+                            </p>
+                            <p className="mt-0.5 flex items-center gap-1 text-lg font-bold text-gray-900 dark:text-white">
+                                {yearSummary.avgRating.toFixed(1)}
+                                <Star size={13} className="fill-gold-400 text-gold-400" />
+                            </p>
+                        </div>
+                        <div className="min-w-0">
+                            <p className="flex items-center gap-1 text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80">
+                                <Trophy size={11} />
+                                Destaque de {yearSummary.year}
+                            </p>
+                            <p className="mt-0.5 truncate text-sm font-bold text-gray-900 dark:text-white">
+                                {yearSummary.bestMovie}{" "}
+                                <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
+                                    ({yearSummary.bestRating.toFixed(1)}★)
+                                </span>
+                            </p>
+                        </div>
                     </div>
-                    <div>
-                        <p className="flex items-center gap-1 text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80">
-                            <Clock size={11} />
-                            Tempo no ano
-                        </p>
-                        <p className="mt-0.5 text-lg font-bold text-gray-900 dark:text-white">
-                            {yearSummary.formattedTime}
-                        </p>
-                    </div>
-                    <div>
-                        <p className="text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80">
-                            Média de {yearSummary.year}
-                        </p>
-                        <p className="mt-0.5 flex items-center gap-1 text-lg font-bold text-gray-900 dark:text-white">
-                            {yearSummary.avgRating.toFixed(1)}
-                            <Star size={13} className="fill-gold-400 text-gold-400" />
-                        </p>
-                    </div>
-                    <div className="min-w-0">
-                        <p className="flex items-center gap-1 text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80">
-                            <Trophy size={11} />
-                            Destaque de {yearSummary.year}
-                        </p>
-                        <p className="mt-0.5 truncate text-sm font-bold text-gray-900 dark:text-white">
-                            {yearSummary.bestMovie}{" "}
-                            <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400">
-                                ({yearSummary.bestRating.toFixed(1)}★)
-                            </span>
-                        </p>
-                    </div>
+
+                    <button
+                        type="button"
+                        onClick={() => setWrappedOpen(true)}
+                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:bg-indigo-500"
+                    >
+                        <Sparkles size={14} className="text-amber-300" />
+                        Ver Wrapped de {yearSummary.year}
+                    </button>
                 </div>
             )}
 
@@ -790,6 +804,16 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                     />
                 )}
             </div>
+
+            {/* Modal de Retrospectiva / Wrapped do ano selecionado */}
+            <WrappedModal
+                open={wrappedOpen}
+                onClose={() => setWrappedOpen(false)}
+                entries={entries}
+                user1={user1}
+                user2={user2}
+                initialPeriod={yearFilter === "all" ? "all" : yearFilter}
+            />
         </div>
     );
 }
