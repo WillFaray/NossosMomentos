@@ -12,7 +12,6 @@ import {
     List,
     RotateCcw,
     Search,
-    Sparkles,
     Star,
     Trophy,
     Tv,
@@ -24,6 +23,7 @@ import { getEntryDurationMinutes, formatDuration } from "@/lib/runtime";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { WrappedModal } from "@/components/wrapped/WrappedModal";
+import { WrappedTriggerButton } from "@/components/wrapped/WrappedTriggerButton";
 import { HistoryListView } from "./HistoryListView";
 import { HistoryGridView } from "./HistoryGridView";
 import { HistoryCalendarView } from "./HistoryCalendarView";
@@ -485,14 +485,14 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
                         </div>
                     </div>
 
-                    <button
-                        type="button"
+                    <WrappedTriggerButton
+                        user1={user1}
+                        user2={user2}
                         onClick={() => setWrappedOpen(true)}
-                        className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-all hover:bg-indigo-500"
-                    >
-                        <Sparkles size={14} className="text-amber-300" />
-                        Ver Wrapped de {yearSummary.year}
-                    </button>
+                        variant="compact"
+                        title={`Reviver ${yearSummary.year}`}
+                        className="shrink-0 self-start lg:self-auto"
+                    />
                 </div>
             )}
 

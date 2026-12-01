@@ -8,7 +8,6 @@ import {
     Flame,
     HeartHandshake,
     Scale,
-    Sparkles,
     Star,
     Trophy,
     Tv,
@@ -21,6 +20,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
 import { ReviewDetailModal } from "@/components/history/ReviewDetailModal";
 import { WrappedModal } from "@/components/wrapped/WrappedModal";
+import { WrappedTriggerButton } from "@/components/wrapped/WrappedTriggerButton";
 import { buildHistoryEntries, getPosterUrl } from "@/lib/utils";
 import { cn } from "@/lib/cn";
 import type { Movie, Review, User } from "@/types";
@@ -287,15 +287,21 @@ export default function ProfilesPage() {
                     </p>
                 </div>
 
-                <button
-                    type="button"
+                <WrappedTriggerButton
+                    user1={user1}
+                    user2={user2}
                     onClick={() => setWrappedOpen(true)}
                     disabled={historyEntries.length === 0}
-                    className="inline-flex shrink-0 items-center justify-center gap-2 self-start rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:from-indigo-500 hover:to-amber-500 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 sm:self-auto"
-                >
-                    <Sparkles size={16} className="text-amber-300" />
-                    Retrospectiva / Wrapped
-                </button>
+                    variant="featured"
+                    kicker="NOSSO ÁLBUM NO CINEMA"
+                    title="Nossa Retrospectiva"
+                    subtitle={
+                        historyEntries.length > 0
+                            ? `Reviver ${historyEntries.length} ${historyEntries.length === 1 ? "sessão" : "sessões"} juntos`
+                            : "Adicione sessões para abrir"
+                    }
+                    className="self-start sm:self-auto"
+                />
             </div>
 
             {/* Cards dos Perfis Individuais */}

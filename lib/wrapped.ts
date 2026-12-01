@@ -250,3 +250,69 @@ export function computeWrappedStats(
         bestRecUser2
     };
 }
+
+/**
+ * Frases carismáticas e afetivas para dar personalidade à Retrospectiva e aos cards exportados.
+ */
+export function getAffinityPersona(affinityPercentage: number): {
+    title: string;
+    subtitle: string;
+} {
+    if (affinityPercentage >= 90) {
+        return {
+            title: "Almas gêmeas de sofá",
+            subtitle: "Vocês quase sempre saem dos créditos sentindo a mesma coisa."
+        };
+    }
+    if (affinityPercentage >= 80) {
+        return {
+            title: "Sintonia de cinema",
+            subtitle: "O gosto bate fácil — e quando discordam, rende boas conversas."
+        };
+    }
+    if (affinityPercentage >= 65) {
+        return {
+            title: "Debate com pipoca",
+            subtitle: "Equilíbrio perfeito entre concordar e defender o filme no sofá."
+        };
+    }
+    return {
+        title: "Os opostos também maratonam",
+        subtitle: "Cada sessão vira uma crítica acalorada depois dos créditos."
+    };
+}
+
+export function getWarmPeriodHeadline(period: string): string {
+    return period === "all" ? "Nossa história no cinema" : `Nosso capítulo de ${period}`;
+}
+
+export function getWarmPodiumHeading(period: string): string {
+    return period === "all"
+        ? "Os favoritos de todos os tempos"
+        : `Os favoritos de ${period}`;
+}
+
+export function getCozyTimeNote(totalMinutes: number, totalSessions: number): string {
+    const hours = totalMinutes / 60;
+    if (hours >= 48) {
+        const days = Math.floor(hours / 24);
+        return `Mais de ${days} dias inteirinhos de sofá, cobertor e boas histórias.`;
+    }
+    if (hours >= 24) {
+        return "Mais de um dia inteiro mergulhados juntos na telinha.";
+    }
+    if (totalSessions >= 10) {
+        return "Muitas noites de pipoca, risadas e conversas depois dos créditos.";
+    }
+    return "Cada sessão guardada como uma lembrança especial da dupla.";
+}
+
+export function getGenreStoryHeadline(topGenres: WrappedStats["topGenres"]): string {
+    if (topGenres.length >= 2) {
+        return `O coração de vocês bate por ${topGenres[0].genre} & ${topGenres[1].genre}`;
+    }
+    if (topGenres.length === 1) {
+        return `${topGenres[0].genre} foi a cara dessa fase`;
+    }
+    return "Um repertório eclético e cheio de surpresas";
+}

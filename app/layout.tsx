@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ReviewProvider } from "@/components/reviews/ReviewProvider";
@@ -13,7 +13,13 @@ import {
     getWatchlist
 } from "@/lib/actions";
 
-const inter = Inter({ subsets: ["latin"] });
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
+const fraunces = Fraunces({
+    subsets: ["latin"],
+    weight: ["500", "600", "700"],
+    style: ["normal", "italic"],
+    variable: "--font-serif"
+});
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +43,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     const needsSetup = users.length !== 2;
 
     return (
-        <html lang="pt-BR" suppressHydrationWarning>
+        <html lang="pt-BR" className={`${inter.variable} ${fraunces.variable}`} suppressHydrationWarning>
             <head>
                 <meta name="color-scheme" content="light dark" />
                 <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

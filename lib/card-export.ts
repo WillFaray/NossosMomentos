@@ -1,8 +1,130 @@
 "use client";
 
 import type { HistoryEntry, User } from "@/types";
-import type { WrappedStats } from "./wrapped";
+import {
+    getAffinityPersona,
+    getCozyTimeNote,
+    getWarmPeriodHeadline,
+    getWarmPodiumHeading,
+    type WrappedStats
+} from "./wrapped";
 import { formatDate, getInitials, getPosterUrl } from "./utils";
+
+export type WrappedCardThemeId = "cinema" | "sofa" | "ingresso";
+
+export interface WrappedCardThemeConfig {
+    id: WrappedCardThemeId;
+    label: string;
+    swatch: [string, string];
+    isLight: boolean;
+    bgBase: string;
+    bgGlowA: string;
+    bgGlowB: string;
+    frameStroke: string;
+    textPrimary: string;
+    textSecondary: string;
+    textMuted: string;
+    accent: string;
+    accentSoft: string;
+    accentText: string;
+    heartColor: string;
+    ticketBg: string;
+    ticketBorder: string;
+    ticketDivider: string;
+    posterPlaceholder: string;
+    badgeDarkBg: string;
+    badgeDarkText: string;
+}
+
+export const WRAPPED_CARD_THEMES: Record<WrappedCardThemeId, WrappedCardThemeConfig> = {
+    cinema: {
+        id: "cinema",
+        label: "Cinema Clássico",
+        swatch: ["#1B1317", "#E5B168"],
+        isLight: false,
+        bgBase: "#150F13",
+        bgGlowA: "rgba(229, 177, 104, 0.24)",
+        bgGlowB: "rgba(159, 64, 86, 0.22)",
+        frameStroke: "rgba(243, 211, 156, 0.26)",
+        textPrimary: "#FFF7EC",
+        textSecondary: "#DFCFC2",
+        textMuted: "#A59288",
+        accent: "#EAB668",
+        accentSoft: "rgba(234, 182, 104, 0.16)",
+        accentText: "#F7D49A",
+        heartColor: "#E87D8C",
+        ticketBg: "rgba(255, 245, 232, 0.06)",
+        ticketBorder: "rgba(243, 211, 156, 0.24)",
+        ticketDivider: "rgba(243, 211, 156, 0.18)",
+        posterPlaceholder: "#251A20",
+        badgeDarkBg: "rgba(21, 15, 19, 0.86)",
+        badgeDarkText: "#FFF7EC"
+    },
+    sofa: {
+        id: "sofa",
+        label: "Noite de Sofá",
+        swatch: ["#21131D", "#F097A3"],
+        isLight: false,
+        bgBase: "#1B1119",
+        bgGlowA: "rgba(236, 128, 150, 0.26)",
+        bgGlowB: "rgba(234, 177, 108, 0.18)",
+        frameStroke: "rgba(245, 188, 198, 0.26)",
+        textPrimary: "#FFF6F8",
+        textSecondary: "#E3CAD1",
+        textMuted: "#AE8E98",
+        accent: "#F29CA8",
+        accentSoft: "rgba(242, 156, 168, 0.16)",
+        accentText: "#FBC5CD",
+        heartColor: "#F28B99",
+        ticketBg: "rgba(255, 240, 244, 0.06)",
+        ticketBorder: "rgba(245, 188, 198, 0.24)",
+        ticketDivider: "rgba(245, 188, 198, 0.18)",
+        posterPlaceholder: "#2C1B28",
+        badgeDarkBg: "rgba(27, 17, 25, 0.86)",
+        badgeDarkText: "#FFF6F8"
+    },
+    ingresso: {
+        id: "ingresso",
+        label: "Ingresso Creme",
+        swatch: ["#F6EFE2", "#B56A2C"],
+        isLight: true,
+        bgBase: "#F7F0E3",
+        bgGlowA: "rgba(229, 174, 107, 0.22)",
+        bgGlowB: "rgba(216, 125, 134, 0.16)",
+        frameStroke: "rgba(150, 104, 62, 0.28)",
+        textPrimary: "#241917",
+        textSecondary: "#5A4741",
+        textMuted: "#8C776E",
+        accent: "#B4682A",
+        accentSoft: "rgba(180, 104, 42, 0.12)",
+        accentText: "#93501B",
+        heartColor: "#C85A6B",
+        ticketBg: "rgba(255, 252, 246, 0.82)",
+        ticketBorder: "rgba(150, 104, 62, 0.28)",
+        ticketDivider: "rgba(150, 104, 62, 0.22)",
+        posterPlaceholder: "#E9DEC9",
+        badgeDarkBg: "rgba(36, 25, 23, 0.88)",
+        badgeDarkText: "#FFF8EE"
+    }
+};
+
+async function resolveFonts(): Promise<{ serif: string; sans: string }> {
+    if (typeof document === "undefined") {
+        return { serif: "Georgia, serif", sans: "system-ui, sans-serif" };
+    }
+    try {
+        await document.fonts?.ready;
+    } catch {
+        // ignora
+    }
+    const rootStyle = getComputedStyle(document.documentElement);
+    const serifVar = rootStyle.getPropertyValue("--font-serif").trim();
+    const sansVar = rootStyle.getPropertyValue("--font-inter").trim();
+    return {
+        serif: serifVar ? `${serifVar}, Georgia, serif` : "Georgia, serif",
+        sans: sansVar ? `${sansVar}, Inter, system-ui, sans-serif` : "Inter, system-ui, sans-serif"
+    };
+}
 
 function toProxiedUrl(url: string): string {
     if (!url) return "";
@@ -37,6 +159,36 @@ function roundRectPath(
     ctx.arcTo(x + w, y + h, x, y + h, radius);
     ctx.arcTo(x, y + h, x, y, radius);
     ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+}
+
+/**
+ * Desenha o contorno de um ingresso de cinema real com recortes semicirculares nas laterais na altura `notchY`.
+ */
+function ticketPath(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    r: number,
+    notchY: number,
+    notchR: number
+) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.arcTo(x + w, y, x + w, y + r, r);
+    ctx.lineTo(x + w, notchY - notchR);
+    ctx.arc(x + w, notchY, notchR, -Math.PI / 2, Math.PI / 2, true);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+    ctx.lineTo(x + r, y + h);
+    ctx.arcTo(x, y + h, x, y + h - r, r);
+    ctx.lineTo(x, notchY + notchR);
+    ctx.arc(x, notchY, notchR, Math.PI / 2, -Math.PI / 2, true);
+    ctx.lineTo(x, y + r);
+    ctx.arcTo(x, y, x + r, y, r);
     ctx.closePath();
 }
 
@@ -75,29 +227,114 @@ function drawCoverImage(
     ctx.restore();
 }
 
+function drawFilmGrain(ctx: CanvasRenderingContext2D, w: number, h: number, isLight: boolean) {
+    const grain = document.createElement("canvas");
+    grain.width = 128;
+    grain.height = 128;
+    const gctx = grain.getContext("2d");
+    if (!gctx) return;
+
+    const imgData = gctx.createImageData(128, 128);
+    const data = imgData.data;
+    // Ruído determinístico leve para textura de película/papel
+    let seed = 42;
+    for (let i = 0; i < data.length; i += 4) {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        const v = (seed >>> 24) & 255;
+        data[i] = v;
+        data[i + 1] = v;
+        data[i + 2] = v;
+        data[i + 3] = isLight ? 14 : 18;
+    }
+    gctx.putImageData(imgData, 0, 0);
+
+    const pattern = ctx.createPattern(grain, "repeat");
+    if (!pattern) return;
+    ctx.save();
+    ctx.fillStyle = pattern;
+    ctx.fillRect(0, 0, w, h);
+    ctx.restore();
+}
+
+function drawWarmBackdrop(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    theme: WrappedCardThemeConfig,
+    heroPoster: HTMLImageElement | null
+) {
+    ctx.fillStyle = theme.bgBase;
+    ctx.fillRect(0, 0, w, h);
+
+    // Pôster #1 super borrado ao fundo para dar luz orgânica de cinema
+    if (heroPoster) {
+        ctx.save();
+        ctx.globalAlpha = theme.isLight ? 0.07 : 0.16;
+        ctx.filter = "blur(46px) saturate(1.15)";
+        drawCoverImage(ctx, heroPoster, -60, -60, w + 120, h + 120);
+        ctx.restore();
+    }
+
+    // Luz quente de projetor (topo)
+    const g1 = ctx.createRadialGradient(w * 0.5, h * 0.14, 30, w * 0.5, h * 0.14, w * 0.85);
+    g1.addColorStop(0, theme.bgGlowA);
+    g1.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = g1;
+    ctx.fillRect(0, 0, w, h);
+
+    // Halo acolhedor inferior
+    const g2 = ctx.createRadialGradient(w * 0.78, h * 0.84, 30, w * 0.78, h * 0.84, w * 0.8);
+    g2.addColorStop(0, theme.bgGlowB);
+    g2.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = g2;
+    ctx.fillRect(0, 0, w, h);
+
+    // Vinheta suave nas bordas (apenas nos temas escuros)
+    if (!theme.isLight) {
+        const vig = ctx.createRadialGradient(w / 2, h / 2, w * 0.35, w / 2, h / 2, Math.max(w, h) * 0.78);
+        vig.addColorStop(0, "rgba(0, 0, 0, 0)");
+        vig.addColorStop(1, "rgba(8, 4, 7, 0.52)");
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, w, h);
+    }
+
+    drawFilmGrain(ctx, w, h, theme.isLight);
+
+    // Moldura editorial fina com cantos elegantes
+    ctx.save();
+    roundRectPath(ctx, 32, 32, w - 64, h - 64, 36);
+    ctx.strokeStyle = theme.frameStroke;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+}
+
 function drawCircleAvatar(
     ctx: CanvasRenderingContext2D,
     img: HTMLImageElement | null,
     name: string,
     cx: number,
     cy: number,
-    radius: number
+    radius: number,
+    ringColor: string,
+    fallbackBg: string,
+    sansFont: string
 ) {
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.closePath();
-    ctx.fillStyle = "#1E2235";
+    ctx.fillStyle = fallbackBg;
     ctx.fill();
     ctx.clip();
 
     if (img) {
         drawCoverImage(ctx, img, cx - radius, cy - radius, radius * 2, radius * 2);
     } else {
-        ctx.fillStyle = "#4F46E5";
+        ctx.fillStyle = "#A86428";
         ctx.fillRect(cx - radius, cy - radius, radius * 2, radius * 2);
-        ctx.fillStyle = "#FFFFFF";
-        ctx.font = `700 ${Math.round(radius * 0.8)}px Inter, system-ui, sans-serif`;
+        ctx.fillStyle = "#FFF8EE";
+        ctx.font = `700 ${Math.round(radius * 0.78)}px ${sansFont}`;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillText(getInitials(name), cx, cy + 2);
@@ -107,9 +344,84 @@ function drawCircleAvatar(
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(255,255,255,0.22)";
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = ringColor;
+    ctx.lineWidth = 4;
     ctx.stroke();
+    ctx.restore();
+}
+
+function drawTinyHeart(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, color: string) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    const s = size / 2;
+    ctx.moveTo(0, s * 0.72);
+    ctx.bezierCurveTo(-s * 1.15, 0, -s * 1.1, -s * 0.95, -s * 0.45, -s * 0.95);
+    ctx.bezierCurveTo(-s * 0.1, -s * 0.95, 0, -s * 0.6, 0, -s * 0.48);
+    ctx.bezierCurveTo(0, -s * 0.6, s * 0.1, -s * 0.95, s * 0.45, -s * 0.95);
+    ctx.bezierCurveTo(s * 1.1, -s * 0.95, s * 1.15, 0, 0, s * 0.72);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.restore();
+}
+
+function drawCoupleAvatars(
+    ctx: CanvasRenderingContext2D,
+    avatar1: HTMLImageElement | null,
+    avatar2: HTMLImageElement | null,
+    user1: User,
+    user2: User,
+    cx: number,
+    cy: number,
+    radius: number,
+    theme: WrappedCardThemeConfig,
+    sansFont: string
+) {
+    const offset = Math.round(radius * 0.84);
+    drawCircleAvatar(ctx, avatar1, user1.name, cx - offset, cy, radius, theme.bgBase, theme.posterPlaceholder, sansFont);
+    drawCircleAvatar(ctx, avatar2, user2.name, cx + offset, cy, radius, theme.bgBase, theme.posterPlaceholder, sansFont);
+
+    // Anel fino dourado ao redor de cada avatar
+    ctx.save();
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(cx - offset, cy, radius + 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx + offset, cy, radius + 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Medalhão coraçãozinho no encontro
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy + radius * 0.78, 17, 0, Math.PI * 2);
+    ctx.fillStyle = theme.bgBase;
+    ctx.fill();
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.restore();
+    drawTinyHeart(ctx, cx, cy + radius * 0.79, 17, theme.heartColor);
+}
+
+function drawEditorialBarcode(
+    ctx: CanvasRenderingContext2D,
+    x: number,
+    y: number,
+    h: number,
+    color: string
+) {
+    const widths = [3, 1.5, 4, 1.5, 2, 3, 1.5, 4.5, 2, 1.5, 3, 2, 4, 1.5, 2.5, 3, 1.5, 4, 2];
+    ctx.save();
+    ctx.fillStyle = color;
+    let cursor = x;
+    for (let i = 0; i < widths.length; i++) {
+        ctx.fillRect(cursor, y, widths[i], h);
+        cursor += widths[i] + (i % 3 === 0 ? 4 : 2.5);
+    }
     ctx.restore();
 }
 
@@ -150,57 +462,80 @@ function wrapLines(
     return lines;
 }
 
-function drawAtmosphericBackground(ctx: CanvasRenderingContext2D, w: number, h: number) {
-    ctx.fillStyle = "#090B12";
-    ctx.fillRect(0, 0, w, h);
+function drawRotatedPodiumPoster(
+    ctx: CanvasRenderingContext2D,
+    img: HTMLImageElement | null,
+    title: string,
+    rating: number,
+    rank: number,
+    cx: number,
+    cy: number,
+    w: number,
+    h: number,
+    angleRad: number,
+    theme: WrappedCardThemeConfig,
+    sansFont: string
+) {
+    const isFirst = rank === 1;
 
-    const g1 = ctx.createRadialGradient(w * 0.2, h * 0.1, 40, w * 0.2, h * 0.1, w * 0.9);
-    g1.addColorStop(0, "rgba(79, 70, 229, 0.34)");
-    g1.addColorStop(1, "rgba(9, 11, 18, 0)");
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, w, h);
-
-    const g2 = ctx.createRadialGradient(w * 0.85, h * 0.82, 40, w * 0.85, h * 0.82, w * 0.85);
-    g2.addColorStop(0, "rgba(245, 158, 11, 0.22)");
-    g2.addColorStop(1, "rgba(9, 11, 18, 0)");
-    ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, w, h);
-}
-
-function drawBrandHeader(ctx: CanvasRenderingContext2D, cx: number, y: number, subtitle: string) {
     ctx.save();
-    ctx.textBaseline = "middle";
-    ctx.font = "800 44px Inter, system-ui, sans-serif";
-    const part1 = "Nossos";
-    const part2 = "Momentos";
-    const w1 = ctx.measureText(part1).width;
-    const w2 = ctx.measureText(part2).width;
-    const startX = cx - (w1 + w2) / 2;
+    ctx.translate(cx, cy);
+    ctx.rotate(angleRad);
 
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillText(part1, startX, y);
-
-    const grad = ctx.createLinearGradient(startX + w1, y, startX + w1 + w2, y);
-    grad.addColorStop(0, "#FDE68A");
-    grad.addColorStop(0.5, "#FBBF24");
-    grad.addColorStop(1, "#F59E0B");
-    ctx.fillStyle = grad;
-    ctx.fillText(part2, startX + w1, y);
-
-    // Subtítulo pill
-    ctx.font = "700 22px Inter, system-ui, sans-serif";
-    const badgeW = ctx.measureText(subtitle).width + 44;
-    roundRectPath(ctx, cx - badgeW / 2, y + 36, badgeW, 42, 21);
-    ctx.fillStyle = "rgba(99, 102, 241, 0.22)";
+    // Sombra suave cinematográfica
+    ctx.save();
+    ctx.shadowColor = isFirst
+        ? theme.isLight
+            ? "rgba(85, 50, 20, 0.28)"
+            : "rgba(234, 182, 104, 0.28)"
+        : "rgba(0, 0, 0, 0.38)";
+    ctx.shadowBlur = isFirst ? 44 : 28;
+    ctx.shadowOffsetY = isFirst ? 18 : 12;
+    roundRectPath(ctx, -w / 2, -h / 2, w, h, 24);
+    ctx.fillStyle = theme.posterPlaceholder;
     ctx.fill();
-    ctx.strokeStyle = "rgba(129, 140, 248, 0.45)";
-    ctx.lineWidth = 1.5;
+    ctx.restore();
+
+    if (img) {
+        drawCoverImage(ctx, img, -w / 2, -h / 2, w, h, 24);
+    }
+
+    // Borda elegante
+    roundRectPath(ctx, -w / 2, -h / 2, w, h, 24);
+    ctx.strokeStyle = isFirst ? theme.accent : theme.frameStroke;
+    ctx.lineWidth = isFirst ? 3.5 : 2;
     ctx.stroke();
 
+    // Medalha de ranking no topo esquerdo
+    const badgeW = isFirst ? 82 : 56;
+    const badgeH = isFirst ? 38 : 34;
+    roundRectPath(ctx, -w / 2 + 14, -h / 2 + 14, badgeW, badgeH, 14);
+    ctx.fillStyle = isFirst ? theme.accent : theme.badgeDarkBg;
+    ctx.fill();
     ctx.textAlign = "center";
-    ctx.fillStyle = "#C7D2FE";
-    ctx.fillText(subtitle, cx, y + 58);
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = isFirst ? (theme.isLight ? "#FFF8EE" : "#1B1214") : theme.badgeDarkText;
+    ctx.font = `800 ${isFirst ? 19 : 18}px ${sansFont}`;
+    ctx.fillText(isFirst ? "★ #1" : `#${rank}`, -w / 2 + 14 + badgeW / 2, -h / 2 + 14 + badgeH / 2 + 1);
+
+    // Nota no canto inferior direito
+    roundRectPath(ctx, w / 2 - 84, h / 2 - 48, 70, 34, 12);
+    ctx.fillStyle = theme.badgeDarkBg;
+    ctx.fill();
+    ctx.fillStyle = "#F6C873";
+    ctx.font = `700 18px ${sansFont}`;
+    ctx.fillText(`★ ${rating.toFixed(1)}`, w / 2 - 49, h / 2 - 30);
+
+    ctx.restore();
+
+    // Título abaixo do pôster (horizontal para máxima legibilidade)
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillStyle = isFirst ? theme.textPrimary : theme.textSecondary;
+    ctx.font = `${isFirst ? 700 : 600} ${isFirst ? 23 : 20}px ${sansFont}`;
+    const lines = wrapLines(ctx, title, w + 16, 1);
+    ctx.fillText(lines[0] ?? "", cx, cy + h / 2 + (isFirst ? 22 : 20));
     ctx.restore();
 }
 
@@ -223,14 +558,16 @@ function downloadCanvas(canvas: HTMLCanvasElement, filename: string): Promise<vo
 }
 
 /**
- * Gera e baixa o card PNG da Retrospectiva / Wrapped nos formatos Stories (9:16) ou Quadrado (1:1).
+ * Gera e baixa o card PNG editorial da Retrospectiva em Stories (9:16) ou Quadrado (1:1).
  */
 export async function exportWrappedCardPng(
     stats: WrappedStats,
     user1: User,
     user2: User,
-    format: "story" | "square"
+    format: "story" | "square",
+    themeId: WrappedCardThemeId = "cinema"
 ): Promise<void> {
+    const theme = WRAPPED_CARD_THEMES[themeId] ?? WRAPPED_CARD_THEMES.cinema;
     const isStory = format === "story";
     const W = 1080;
     const H = isStory ? 1920 : 1080;
@@ -241,217 +578,404 @@ export async function exportWrappedCardPng(
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D indisponível.");
 
-    const [avatar1, avatar2, ...posters] = await Promise.all([
+    const [{ serif, sans }, avatar1, avatar2, ...posters] = await Promise.all([
+        resolveFonts(),
         loadImage(user1.avatar),
         loadImage(user2.avatar),
         ...stats.top3.map((item) =>
             item.entry.movie.poster_path
-                ? loadImage(getPosterUrl(item.entry.movie.poster_path, "w342"))
+                ? loadImage(getPosterUrl(item.entry.movie.poster_path, "w500"))
                 : Promise.resolve(null)
         )
     ]);
 
-    drawAtmosphericBackground(ctx, W, H);
+    drawWarmBackdrop(ctx, W, H, theme, posters[0] ?? null);
 
-    const padX = 72;
-    const badgeLabel = `WRAPPED ${stats.periodLabel.toUpperCase()}`;
-    drawBrandHeader(ctx, W / 2, isStory ? 115 : 74, badgeLabel);
+    const user1First = user1.name.split(" ")[0];
+    const user2First = user2.name.split(" ")[0];
+    const persona = getAffinityPersona(stats.affinityPercentage);
+    const editionLabel =
+        stats.period === "all"
+            ? "★   NOSSOS MOMENTOS  ·  EDIÇÃO DE COLECIONADOR   ★"
+            : `★   NOSSOS MOMENTOS  ·  RETROSPECTIVA ${stats.period}   ★`;
 
-    // Avatares e nomes do casal
-    const coupleY = isStory ? 265 : 190;
-    drawCircleAvatar(ctx, avatar1, user1.name, W / 2 - 44, coupleY, 36);
-    drawCircleAvatar(ctx, avatar2, user2.name, W / 2 + 44, coupleY, 36);
-    ctx.fillStyle = "#E2E8F0";
-    ctx.font = "600 26px Inter, system-ui, sans-serif";
+    // Carimbo editorial no topo
+    ctx.save();
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(
-        `${user1.name.split(" ")[0]} & ${user2.name.split(" ")[0]}`,
-        W / 2,
-        coupleY + 62
-    );
+    ctx.fillStyle = theme.accentText;
+    ctx.font = `700 ${isStory ? 20 : 18}px ${sans}`;
+    ctx.fillText(editionLabel, W / 2, isStory ? 96 : 74);
 
-    // 3 KPIs principais
-    const kpiY = isStory ? 375 : 280;
-    const kpiH = isStory ? 175 : 136;
-    const kpiGap = 24;
-    const kpiW = (W - padX * 2 - kpiGap * 2) / 3;
-    const kpis = [
-        {
-            label: "SESSÕES",
-            value: String(stats.totalSessions),
-            sub:
-                stats.seriesCount > 0
-                    ? `${stats.moviesCount}F · ${stats.seriesCount}S`
-                    : "assistidos juntos"
-        },
-        {
-            label: "TEMPO JUNTOS",
-            value: stats.formattedTime,
-            sub: `média ${stats.avgCoupleRating.toFixed(1)}★`
-        },
-        {
-            label: "SINTONIA",
-            value: `${stats.affinityPercentage}%`,
-            sub: "de afinidade"
-        }
-    ];
+    // Linha fina decorativa abaixo do carimbo
+    ctx.strokeStyle = theme.ticketDivider;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 220, isStory ? 126 : 100);
+    ctx.lineTo(W / 2 + 220, isStory ? 126 : 100);
+    ctx.stroke();
+    ctx.restore();
 
-    kpis.forEach((k, idx) => {
-        const x = padX + idx * (kpiW + kpiGap);
-        roundRectPath(ctx, x, kpiY, kpiW, kpiH, 28);
-        ctx.fillStyle = "rgba(255, 255, 255, 0.05)";
-        ctx.fill();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.11)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
+    // Cabeçalho afetivo do casal
+    const avatarY = isStory ? 210 : 162;
+    drawCoupleAvatars(ctx, avatar1, avatar2, user1, user2, W / 2, avatarY, isStory ? 44 : 34, theme, sans);
 
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#94A3B8";
-        ctx.font = "700 18px Inter, system-ui, sans-serif";
-        ctx.fillText(k.label, x + kpiW / 2, kpiY + 36);
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = theme.textPrimary;
+    ctx.font = `600 ${isStory ? 62 : 46}px ${serif}`;
+    ctx.fillText(`${user1First} & ${user2First}`, W / 2, isStory ? 314 : 244);
 
-        ctx.fillStyle = idx === 2 ? "#FBBF24" : "#FFFFFF";
-        ctx.font = `800 ${isStory ? 46 : 38}px Inter, system-ui, sans-serif`;
-        ctx.fillText(k.value, x + kpiW / 2, kpiY + (isStory ? 96 : 76));
+    ctx.fillStyle = theme.textSecondary;
+    ctx.font = `italic 500 ${isStory ? 26 : 22}px ${serif}`;
+    const storySubtitle =
+        stats.seriesCount > 0
+            ? `${stats.moviesCount} filmes, ${stats.seriesCount} séries e ${stats.formattedTime} de sofá juntos`
+            : `${stats.totalSessions} ${stats.totalSessions === 1 ? "filme" : "filmes"} e ${stats.formattedTime} de sofá e pipoca juntos`;
+    ctx.fillText(storySubtitle, W / 2, isStory ? 368 : 288);
+    ctx.restore();
 
-        ctx.fillStyle = "#64748B";
-        ctx.font = "500 18px Inter, system-ui, sans-serif";
-        ctx.fillText(k.sub, x + kpiW / 2, kpiY + kpiH - 28);
-    });
+    // Pódio Assimétrico de Cinema
+    const podiumLabelY = isStory ? 446 : 346;
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = theme.accentText;
+    ctx.font = `700 18px ${sans}`;
+    ctx.fillText(getWarmPodiumHeading(stats.period).toUpperCase(), W / 2, podiumLabelY);
+    ctx.restore();
 
-    // Top 3 Pôsteres
-    const topLabelY = isStory ? 620 : 458;
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#FBBF24";
-    ctx.font = "700 22px Inter, system-ui, sans-serif";
-    ctx.fillText("TOP 3 DO PERÍODO", padX, topLabelY);
+    if (stats.top3.length >= 3) {
+        const centerY = isStory ? 730 : 570;
+        const sideY = isStory ? 772 : 596;
+        const sideW = isStory ? 256 : 210;
+        const sideH = Math.round(sideW * 1.5);
+        const centerW = isStory ? 310 : 252;
+        const centerH = Math.round(centerW * 1.5);
+        const sideOffset = isStory ? 312 : 268;
 
-    const posterGap = 28;
-    const posterW = (W - padX * 2 - posterGap * 2) / 3;
-    const posterH = isStory ? Math.round(posterW * 1.5) : 340;
-    const posterY = topLabelY + 26;
+        // Desenha #2 e #3 atrás, depois #1 na frente elevado!
+        drawRotatedPodiumPoster(
+            ctx,
+            posters[1],
+            stats.top3[1].entry.movie.title,
+            stats.top3[1].combinedRating,
+            2,
+            W / 2 - sideOffset,
+            sideY,
+            sideW,
+            sideH,
+            -0.04,
+            theme,
+            sans
+        );
+        drawRotatedPodiumPoster(
+            ctx,
+            posters[2],
+            stats.top3[2].entry.movie.title,
+            stats.top3[2].combinedRating,
+            3,
+            W / 2 + sideOffset,
+            sideY,
+            sideW,
+            sideH,
+            0.04,
+            theme,
+            sans
+        );
+        drawRotatedPodiumPoster(
+            ctx,
+            posters[0],
+            stats.top3[0].entry.movie.title,
+            stats.top3[0].combinedRating,
+            1,
+            W / 2,
+            centerY,
+            centerW,
+            centerH,
+            0,
+            theme,
+            sans
+        );
+    } else if (stats.top3.length > 0) {
+        const count = stats.top3.length;
+        const cardW = isStory ? 300 : 240;
+        const cardH = Math.round(cardW * 1.5);
+        const gap = 44;
+        const totalW = count * cardW + (count - 1) * gap;
+        const startX = (W - totalW) / 2 + cardW / 2;
+        const cy = isStory ? 740 : 575;
+        stats.top3.forEach((item, idx) => {
+            drawRotatedPodiumPoster(
+                ctx,
+                posters[idx],
+                item.entry.movie.title,
+                item.combinedRating,
+                idx + 1,
+                startX + idx * (cardW + gap),
+                cy,
+                cardW,
+                cardH,
+                0,
+                theme,
+                sans
+            );
+        });
+    }
 
-    stats.top3.forEach((item, idx) => {
-        const x = padX + idx * (posterW + posterGap);
-        roundRectPath(ctx, x, posterY, posterW, posterH, 24);
-        ctx.fillStyle = "#161A2B";
-        ctx.fill();
-
-        const img = posters[idx];
-        if (img) {
-            drawCoverImage(ctx, img, x, posterY, posterW, posterH, 24);
-        }
-
-        // Borda sutil
-        roundRectPath(ctx, x, posterY, posterW, posterH, 24);
-        ctx.strokeStyle = idx === 0 ? "rgba(251, 191, 36, 0.7)" : "rgba(255, 255, 255, 0.14)";
-        ctx.lineWidth = idx === 0 ? 3 : 2;
-        ctx.stroke();
-
-        // Badge #rank + nota
-        roundRectPath(ctx, x + 14, posterY + 14, 58, 36, 12);
-        ctx.fillStyle = idx === 0 ? "#F59E0B" : "rgba(15, 23, 42, 0.85)";
-        ctx.fill();
-        ctx.textAlign = "center";
-        ctx.fillStyle = idx === 0 ? "#090B12" : "#FFFFFF";
-        ctx.font = "800 20px Inter, system-ui, sans-serif";
-        ctx.fillText(`#${idx + 1}`, x + 43, posterY + 33);
-
-        roundRectPath(ctx, x + posterW - 84, posterY + 14, 70, 36, 12);
-        ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
-        ctx.fill();
-        ctx.fillStyle = "#FBBF24";
-        ctx.font = "700 20px Inter, system-ui, sans-serif";
-        ctx.fillText(`★${item.combinedRating.toFixed(1)}`, x + posterW - 49, posterY + 33);
-
-        // Título abaixo
-        ctx.textAlign = "left";
-        ctx.fillStyle = "#F8FAFC";
-        ctx.font = "700 22px Inter, system-ui, sans-serif";
-        const titleLines = wrapLines(ctx, item.entry.movie.title, posterW, 1);
-        ctx.fillText(titleLines[0] ?? "", x + 4, posterY + posterH + 28);
-    });
-
-    // Destaques extras (principalmente no Stories 9:16, compacto no 1:1)
     if (isStory) {
-        const boxY = posterY + posterH + 92;
-        const boxH = 260;
-        roundRectPath(ctx, padX, boxY, W - padX * 2, boxH, 28);
-        ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
+        // Ingresso de Cinema Picotado (preenche a parte inferior com equilíbrio e charme!)
+        const tx = 76;
+        const ty = 1090;
+        const tw = W - tx * 2;
+        const th = 710;
+        const notchY = ty + 556;
+
+        ctx.save();
+        ticketPath(ctx, tx, ty, tw, th, 32, notchY, 22);
+        ctx.fillStyle = theme.ticketBg;
         ctx.fill();
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.1)";
+        ctx.strokeStyle = theme.ticketBorder;
         ctx.lineWidth = 2;
         ctx.stroke();
+        ctx.restore();
 
-        const rows: Array<{ label: string; value: string }> = [];
-        if (stats.topGenres[0]) {
-            rows.push({
+        // Cabeçalho afetivo do ingresso
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = theme.textPrimary;
+        ctx.font = `italic 600 34px ${serif}`;
+        ctx.fillText(`“${persona.title}”`, W / 2, ty + 62);
+
+        ctx.fillStyle = theme.textMuted;
+        ctx.font = `500 21px ${sans}`;
+        ctx.fillText(getCozyTimeNote(stats.totalMinutes, stats.totalSessions), W / 2, ty + 104);
+        ctx.restore();
+
+        // Linha divisória horizontal sutil
+        ctx.save();
+        ctx.strokeStyle = theme.ticketDivider;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(tx + 44, ty + 144);
+        ctx.lineTo(tx + tw - 44, ty + 144);
+        ctx.stroke();
+        ctx.restore();
+
+        // 3 colunas de destaques (separadas por filetes verticais, sem caixas cinzas)
+        const colW = (tw - 88) / 3;
+        const colTop = ty + 178;
+        const cols = [
+            {
+                label: "SINTONIA",
+                value: `${stats.affinityPercentage}%`,
+                sub: "nas avaliações",
+                highlight: true
+            },
+            {
+                label: "MÉDIA DA DUPLA",
+                value: `★ ${stats.avgCoupleRating.toFixed(1)}`,
+                sub: `${user1First} ${stats.avgUser1.toFixed(1)} · ${user2First} ${stats.avgUser2.toFixed(1)}`,
+                highlight: false
+            },
+            {
                 label: "GÊNERO CAMPEÃO",
-                value: `${stats.topGenres[0].genre} (${stats.topGenres[0].count} títulos)`
-            });
-        }
-        if (stats.topDecade) {
-            rows.push({
-                label: "DÉCADA FAVORITA",
-                value: `${stats.topDecade.label} (${stats.topDecade.count})`
-            });
-        }
-        if (stats.busiestMonth) {
-            rows.push({
-                label: "MÊS MAIS MARATONADO",
-                value: `${stats.busiestMonth.label} (${stats.busiestMonth.count} sessões)`
-            });
-        }
+                value: stats.topGenres[0]?.genre ?? "—",
+                sub: stats.topGenres[0] ? `${stats.topGenres[0].count} títulos` : "eclético",
+                highlight: false
+            }
+        ];
 
-        rows.forEach((row, idx) => {
-            const ry = boxY + 56 + idx * 72;
-            ctx.textAlign = "left";
-            ctx.fillStyle = "#94A3B8";
-            ctx.font = "700 18px Inter, system-ui, sans-serif";
-            ctx.fillText(row.label, padX + 36, ry);
+        cols.forEach((col, i) => {
+            const colCx = tx + 44 + i * colW + colW / 2;
+            if (i > 0) {
+                ctx.save();
+                ctx.strokeStyle = theme.ticketDivider;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(tx + 44 + i * colW, colTop);
+                ctx.lineTo(tx + 44 + i * colW, colTop + 132);
+                ctx.stroke();
+                ctx.restore();
+            }
 
-            ctx.textAlign = "right";
-            ctx.fillStyle = "#FFFFFF";
-            ctx.font = "700 24px Inter, system-ui, sans-serif";
-            ctx.fillText(row.value, W - padX - 36, ry);
+            ctx.save();
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = theme.textMuted;
+            ctx.font = `700 16px ${sans}`;
+            ctx.fillText(col.label, colCx, colTop + 18);
+
+            ctx.fillStyle = col.highlight ? theme.accent : theme.textPrimary;
+            const valFontSize = col.value.length > 10 ? 32 : 44;
+            ctx.font = `700 ${valFontSize}px ${serif}`;
+            const valLines = wrapLines(ctx, col.value, colW - 22, 1);
+            ctx.fillText(valLines[0] ?? col.value, colCx, colTop + 70);
+
+            ctx.fillStyle = theme.textSecondary;
+            ctx.font = `500 17px ${sans}`;
+            ctx.fillText(col.sub, colCx, colTop + 116);
+            ctx.restore();
         });
 
-        // Rodapé Stories
-        ctx.textAlign = "center";
-        ctx.fillStyle = "#64748B";
-        ctx.font = "600 22px Inter, system-ui, sans-serif";
-        ctx.fillText("NossosMomentos · Diário do Casal", W / 2, H - 84);
-    } else {
-        // Rodapé 1:1 com gênero campeão
-        const footerY = H - 72;
-        ctx.textAlign = "left";
-        ctx.fillStyle = "#94A3B8";
-        ctx.font = "600 22px Inter, system-ui, sans-serif";
-        const genreHint = stats.topGenres[0]
-            ? `Gênero campeão: ${stats.topGenres[0].genre}`
-            : "Diário do Casal";
-        ctx.fillText(genreHint, padX, footerY);
+        // Segunda linha divisória sutil
+        ctx.save();
+        ctx.strokeStyle = theme.ticketDivider;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(tx + 44, ty + 344);
+        ctx.lineTo(tx + tw - 44, ty + 344);
+        ctx.stroke();
+        ctx.restore();
 
-        ctx.textAlign = "right";
-        ctx.fillStyle = "#64748B";
-        ctx.font = "600 20px Inter, system-ui, sans-serif";
-        ctx.fillText("NossosMomentos", W - padX, footerY);
+        // 2x2 Memórias do período
+        const memories: Array<{ label: string; value: string }> = [
+            {
+                label: "MÊS MAIS MARATONADO",
+                value: stats.busiestMonth
+                    ? `${stats.busiestMonth.label} (${stats.busiestMonth.count} sessões)`
+                    : "—"
+            },
+            {
+                label: "ÉPOCA FAVORITA",
+                value: stats.topDecade
+                    ? `${stats.topDecade.label} (${stats.topDecade.count})`
+                    : "—"
+            },
+            {
+                label: "CORAÇÃO IGUAL",
+                value: stats.bestAgreement ? stats.bestAgreement.entry.movie.title : "—"
+            },
+            {
+                label: "PAPO PÓS-FILME",
+                value: stats.mostDivergent
+                    ? stats.mostDivergent.entry.movie.title
+                    : "Sintonia perfeita!"
+            }
+        ];
+
+        const memColW = (tw - 116) / 2;
+        memories.forEach((m, idx) => {
+            const col = idx % 2;
+            const row = Math.floor(idx / 2);
+            const mx = tx + 48 + col * (memColW + 20);
+            const my = ty + 382 + row * 82;
+
+            ctx.save();
+            ctx.textAlign = "left";
+            ctx.textBaseline = "top";
+            ctx.fillStyle = theme.accentText;
+            ctx.font = `700 15px ${sans}`;
+            ctx.fillText(m.label, mx, my);
+
+            ctx.fillStyle = theme.textPrimary;
+            ctx.font = `600 22px ${sans}`;
+            const line = wrapLines(ctx, m.value, memColW, 1)[0] ?? m.value;
+            ctx.fillText(line, mx, my + 24);
+            ctx.restore();
+        });
+
+        // Linha tracejada de picote do ingresso
+        ctx.save();
+        ctx.setLineDash([10, 9]);
+        ctx.strokeStyle = theme.ticketBorder;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(tx + 34, notchY);
+        ctx.lineTo(tx + tw - 34, notchY);
+        ctx.stroke();
+        ctx.restore();
+
+        // Canhoto inferior do ingresso
+        ctx.save();
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = theme.accentText;
+        ctx.font = `700 17px ${sans}`;
+        ctx.fillText("ADMIT TWO  ·  SESSÃO ESPECIAL", tx + 48, notchY + 56);
+
+        ctx.fillStyle = theme.textPrimary;
+        ctx.font = `600 28px ${serif}`;
+        ctx.fillText(getWarmPeriodHeadline(stats.period), tx + 48, notchY + 98);
+        ctx.restore();
+
+        drawEditorialBarcode(ctx, tx + tw - 178, notchY + 42, 74, theme.textMuted);
+
+        // Assinatura discreta na moldura
+        ctx.save();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = theme.textMuted;
+        ctx.font = `600 18px ${sans}`;
+        ctx.fillText("nossosmomentos · nosso diário de cinema", W / 2, H - 68);
+        ctx.restore();
+    } else {
+        // Formato Quadrado 1:1 — Faixa-ingresso elegante na base
+        const tx = 68;
+        const ty = 838;
+        const tw = W - tx * 2;
+        const th = 166;
+        const notchY = ty + th / 2;
+
+        ctx.save();
+        ticketPath(ctx, tx, ty, tw, th, 26, notchY, 16);
+        ctx.fillStyle = theme.ticketBg;
+        ctx.fill();
+        ctx.strokeStyle = theme.ticketBorder;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+
+        const sqCols = [
+            { label: "SESSÕES", value: String(stats.totalSessions), accent: false },
+            { label: "TEMPO JUNTOS", value: stats.formattedTime, accent: false },
+            { label: "SINTONIA", value: `${stats.affinityPercentage}%`, accent: true },
+            { label: "GÊNERO", value: stats.topGenres[0]?.genre ?? "—", accent: false }
+        ];
+        const colW = (tw - 64) / 4;
+        sqCols.forEach((c, i) => {
+            const cx = tx + 32 + i * colW + colW / 2;
+            if (i > 0) {
+                ctx.save();
+                ctx.strokeStyle = theme.ticketDivider;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(tx + 32 + i * colW, ty + 28);
+                ctx.lineTo(tx + 32 + i * colW, ty + th - 28);
+                ctx.stroke();
+                ctx.restore();
+            }
+            ctx.save();
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = theme.textMuted;
+            ctx.font = `700 14px ${sans}`;
+            ctx.fillText(c.label, cx, ty + 46);
+
+            ctx.fillStyle = c.accent ? theme.accent : theme.textPrimary;
+            ctx.font = `700 ${c.value.length > 9 ? 26 : 34}px ${serif}`;
+            const txt = wrapLines(ctx, c.value, colW - 14, 1)[0] ?? c.value;
+            ctx.fillText(txt, cx, ty + 102);
+            ctx.restore();
+        });
     }
 
     const slug = stats.period === "all" ? "geral" : stats.period;
     const suffix = isStory ? "stories" : "quadrado";
-    await downloadCanvas(canvas, `nossosmomentos-wrapped-${slug}-${suffix}.png`);
+    await downloadCanvas(canvas, `nossosmomentos-retrospectiva-${slug}-${themeId}-${suffix}.png`);
 }
 
 /**
- * Gera e baixa o card PNG individual de uma sessão (filme ou série) a partir do modal de detalhes.
+ * Gera e baixa o card PNG editorial de uma sessão individual (filme ou série).
  */
 export async function exportSessionCardPng(
     entry: HistoryEntry,
     user1: User,
     user2: User
 ): Promise<void> {
+    const theme = WRAPPED_CARD_THEMES.cinema;
     const W = 1080;
     const H = 1350;
 
@@ -461,7 +985,8 @@ export async function exportSessionCardPng(
     const ctx = canvas.getContext("2d");
     if (!ctx) throw new Error("Canvas 2D indisponível.");
 
-    const [posterImg, avatar1, avatar2] = await Promise.all([
+    const [{ serif, sans }, posterImg, avatar1, avatar2] = await Promise.all([
+        resolveFonts(),
         entry.movie.poster_path
             ? loadImage(getPosterUrl(entry.movie.poster_path, "w500"))
             : Promise.resolve(null),
@@ -469,56 +994,66 @@ export async function exportSessionCardPng(
         loadImage(user2.avatar)
     ]);
 
-    drawAtmosphericBackground(ctx, W, H);
-
-    // Fundo sutil com a capa escurecida
-    if (posterImg) {
-        ctx.save();
-        ctx.globalAlpha = 0.14;
-        ctx.filter = "blur(28px)";
-        drawCoverImage(ctx, posterImg, -40, -40, W + 80, H + 80);
-        ctx.restore();
-    }
+    drawWarmBackdrop(ctx, W, H, theme, posterImg);
 
     const padX = 76;
-    drawBrandHeader(
-        ctx,
-        W / 2,
-        88,
-        `ASSISTIDO EM ${formatDate(entry.review.dateWatched)}`
-    );
 
-    // Poster central grande + ficha ao lado
+    // Carimbo superior
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = theme.accentText;
+    ctx.font = `700 18px ${sans}`;
+    ctx.fillText(
+        `★   NOSSOS MOMENTOS  ·  ASSISTIDO EM ${formatDate(entry.review.dateWatched)}   ★`,
+        W / 2,
+        88
+    );
+    ctx.strokeStyle = theme.ticketDivider;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(W / 2 - 220, 118);
+    ctx.lineTo(W / 2 + 220, 118);
+    ctx.stroke();
+    ctx.restore();
+
+    // Pôster 2:3 + Ficha editorial
     const posterW = 340;
     const posterH = 510;
     const posterX = padX;
-    const posterY = 225;
+    const posterY = 170;
 
+    ctx.save();
+    ctx.shadowColor = "rgba(0, 0, 0, 0.48)";
+    ctx.shadowBlur = 40;
+    ctx.shadowOffsetY = 16;
     roundRectPath(ctx, posterX, posterY, posterW, posterH, 28);
-    ctx.fillStyle = "#161A2B";
+    ctx.fillStyle = theme.posterPlaceholder;
     ctx.fill();
+    ctx.restore();
+
     if (posterImg) {
         drawCoverImage(ctx, posterImg, posterX, posterY, posterW, posterH, 28);
     }
     roundRectPath(ctx, posterX, posterY, posterW, posterH, 28);
-    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.strokeStyle = theme.frameStroke;
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Coluna direita: Título, ano, gêneros, média
-    const infoX = posterX + posterW + 44;
+    const infoX = posterX + posterW + 46;
     const infoW = W - infoX - padX;
 
+    ctx.save();
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "800 42px Inter, system-ui, sans-serif";
+    ctx.fillStyle = theme.textPrimary;
+    ctx.font = `600 46px ${serif}`;
     const titleLines = wrapLines(ctx, entry.movie.title, infoW, 3);
     titleLines.forEach((line, i) => {
-        ctx.fillText(line, infoX, posterY + 8 + i * 50);
+        ctx.fillText(line, infoX, posterY + 6 + i * 54);
     });
 
-    let cursorY = posterY + 18 + titleLines.length * 50;
+    let cursorY = posterY + 20 + titleLines.length * 54;
     const year = entry.movie.release_date?.slice(0, 4);
     const metaParts = [
         year,
@@ -526,40 +1061,56 @@ export async function exportSessionCardPng(
         entry.review.platform
     ].filter(Boolean);
 
-    ctx.fillStyle = "#94A3B8";
-    ctx.font = "500 22px Inter, system-ui, sans-serif";
+    ctx.fillStyle = theme.textSecondary;
+    ctx.font = `500 21px ${sans}`;
     const metaLines = wrapLines(ctx, metaParts.join("  •  "), infoW, 2);
     metaLines.forEach((line, i) => {
-        ctx.fillText(line, infoX, cursorY + i * 32);
+        ctx.fillText(line, infoX, cursorY + i * 30);
     });
-    cursorY += metaLines.length * 32 + 30;
+    cursorY += metaLines.length * 30 + 30;
 
-    // Média do casal em destaque
+    // Destaque da Média da Dupla
     const coupleAvg = (entry.review.ratingUser1 + entry.review.ratingUser2) / 2;
-    roundRectPath(ctx, infoX, cursorY, infoW, 118, 24);
-    ctx.fillStyle = "rgba(245, 158, 11, 0.12)";
+    roundRectPath(ctx, infoX, cursorY, infoW, 120, 24);
+    ctx.fillStyle = theme.accentSoft;
     ctx.fill();
-    ctx.strokeStyle = "rgba(251, 191, 36, 0.35)";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = theme.ticketBorder;
+    ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = "#FCD34D";
-    ctx.font = "700 18px Inter, system-ui, sans-serif";
-    ctx.fillText("MÉDIA DA DUPLA", infoX + 24, cursorY + 20);
-    ctx.fillStyle = "#FFFFFF";
-    ctx.font = "800 48px Inter, system-ui, sans-serif";
-    ctx.fillText(`★ ${coupleAvg.toFixed(1)} / 5.0`, infoX + 24, cursorY + 52);
+    ctx.fillStyle = theme.accentText;
+    ctx.font = `700 16px ${sans}`;
+    ctx.fillText("MÉDIA DA DUPLA", infoX + 26, cursorY + 22);
+    ctx.fillStyle = theme.textPrimary;
+    ctx.font = `700 50px ${serif}`;
+    ctx.fillText(`★ ${coupleAvg.toFixed(1)}`, infoX + 26, cursorY + 48);
+    ctx.fillStyle = theme.textMuted;
+    ctx.font = `500 24px ${sans}`;
+    ctx.fillText("/ 5.0", infoX + 184, cursorY + 68);
 
-    cursorY += 144;
-    ctx.fillStyle = "#A5B4FC";
-    ctx.font = "600 20px Inter, system-ui, sans-serif";
-    ctx.fillText(`Indicado por ${entry.recommender.name}`, infoX, cursorY);
+    cursorY += 146;
+    ctx.fillStyle = theme.textSecondary;
+    ctx.font = `italic 500 22px ${serif}`;
+    ctx.fillText(`Escolha de ${entry.recommender.name}`, infoX, cursorY);
+    ctx.restore();
 
-    // Cards de nota individual dos dois
-    const ratingsY = posterY + posterH + 46;
-    const cardGap = 24;
-    const halfW = (W - padX * 2 - cardGap) / 2;
+    // Ingresso inferior com notas + resenha
+    const tx = padX;
+    const ty = posterY + posterH + 46;
+    const tw = W - padX * 2;
+    const th = H - ty - 76;
+    const notchY = ty + th - 84;
 
+    ctx.save();
+    ticketPath(ctx, tx, ty, tw, th, 28, notchY, 18);
+    ctx.fillStyle = theme.ticketBg;
+    ctx.fill();
+    ctx.strokeStyle = theme.ticketBorder;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+
+    // Notas dos dois no topo do ingresso
     const partners = [
         {
             user: user1,
@@ -575,81 +1126,116 @@ export async function exportSessionCardPng(
         }
     ];
 
+    const halfW = (tw - 64) / 2;
     partners.forEach((p, idx) => {
-        const x = padX + idx * (halfW + cardGap);
-        roundRectPath(ctx, x, ratingsY, halfW, 110, 24);
-        ctx.fillStyle = "rgba(255,255,255,0.055)";
-        ctx.fill();
-        ctx.strokeStyle = "rgba(255,255,255,0.11)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-
-        drawCircleAvatar(ctx, p.avatar, p.user.name, x + 52, ratingsY + 55, 30);
-
+        const px = tx + 32 + idx * halfW;
+        if (idx === 1) {
+            ctx.save();
+            ctx.strokeStyle = theme.ticketDivider;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(px, ty + 24);
+            ctx.lineTo(px, ty + 114);
+            ctx.stroke();
+            ctx.restore();
+        }
+        drawCircleAvatar(
+            ctx,
+            p.avatar,
+            p.user.name,
+            px + 44,
+            ty + 68,
+            28,
+            theme.accent,
+            theme.posterPlaceholder,
+            sans
+        );
+        ctx.save();
         ctx.textAlign = "left";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = "#E2E8F0";
-        ctx.font = "700 24px Inter, system-ui, sans-serif";
-        ctx.fillText(p.user.name.split(" ")[0], x + 98, ratingsY + 38);
+        ctx.fillStyle = theme.textSecondary;
+        ctx.font = `600 21px ${sans}`;
+        ctx.fillText(p.user.name.split(" ")[0], px + 88, ty + 52);
 
-        ctx.fillStyle = "#FBBF24";
-        ctx.font = "800 28px Inter, system-ui, sans-serif";
-        ctx.fillText(`★ ${p.rating.toFixed(1)}`, x + 98, ratingsY + 74);
+        ctx.fillStyle = theme.accent;
+        ctx.font = `700 28px ${serif}`;
+        ctx.fillText(`★ ${p.rating.toFixed(1)}`, px + 88, ty + 86);
+        ctx.restore();
     });
 
-    // Bloco de resenha (individual ou unificada)
-    const reviewY = ratingsY + 138;
-    const reviewH = H - reviewY - 96;
-    roundRectPath(ctx, padX, reviewY, W - padX * 2, reviewH, 28);
-    ctx.fillStyle = "rgba(255,255,255,0.045)";
-    ctx.fill();
-    ctx.strokeStyle = "rgba(255,255,255,0.1)";
-    ctx.lineWidth = 2;
+    // Divisória abaixo das notas
+    ctx.save();
+    ctx.strokeStyle = theme.ticketDivider;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(tx + 36, ty + 132);
+    ctx.lineTo(tx + tw - 36, ty + 132);
     ctx.stroke();
+    ctx.restore();
 
+    // Bloco de resenha com estilo editorial
     const isSplit = Boolean(entry.review.textReviewUser1 || entry.review.textReviewUser2);
+    ctx.save();
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillStyle = "#818CF8";
-    ctx.font = "700 18px Inter, system-ui, sans-serif";
+    ctx.fillStyle = theme.accentText;
+    ctx.font = `700 16px ${sans}`;
     ctx.fillText(
-        isSplit ? "AVALIAÇÕES INDIVIDUAIS" : "AVALIAÇÃO DA DUPLA",
-        padX + 34,
-        reviewY + 28
+        isSplit ? "O QUE CADA UM ACHOU" : "NOSSA AVALIAÇÃO",
+        tx + 40,
+        ty + 156
     );
 
     if (isSplit) {
-        let yCursor = reviewY + 66;
+        let yCursor = ty + 194;
         for (const p of partners) {
             if (!p.note) continue;
-            ctx.fillStyle = "#CBD5E1";
-            ctx.font = "700 20px Inter, system-ui, sans-serif";
-            ctx.fillText(`${p.user.name.split(" ")[0]}:`, padX + 34, yCursor);
-            yCursor += 30;
-            ctx.fillStyle = "#F8FAFC";
-            ctx.font = "500 23px Inter, system-ui, sans-serif";
-            const lines = wrapLines(ctx, `“${p.note}”`, W - padX * 2 - 68, 3);
+            ctx.fillStyle = theme.accent;
+            ctx.font = `700 20px ${sans}`;
+            ctx.fillText(`${p.user.name.split(" ")[0]}:`, tx + 40, yCursor);
+            yCursor += 28;
+            ctx.fillStyle = theme.textPrimary;
+            ctx.font = `italic 500 24px ${serif}`;
+            const lines = wrapLines(ctx, `“${p.note}”`, tw - 80, 2);
             lines.forEach((line) => {
-                ctx.fillText(line, padX + 34, yCursor);
-                yCursor += 32;
+                ctx.fillText(line, tx + 40, yCursor);
+                yCursor += 34;
             });
             yCursor += 14;
         }
     } else {
-        ctx.fillStyle = "#F8FAFC";
-        ctx.font = "500 26px Inter, system-ui, sans-serif";
-        const lines = wrapLines(ctx, `“${entry.review.textReview}”`, W - padX * 2 - 68, 6);
+        ctx.fillStyle = theme.textPrimary;
+        ctx.font = `italic 500 28px ${serif}`;
+        const lines = wrapLines(ctx, `“${entry.review.textReview}”`, tw - 80, 5);
         lines.forEach((line, i) => {
-            ctx.fillText(line, padX + 34, reviewY + 72 + i * 40);
+            ctx.fillText(line, tx + 40, ty + 196 + i * 42);
         });
     }
+    ctx.restore();
 
-    // Rodapé
-    ctx.textAlign = "center";
+    // Picote e canhoto do ingresso da sessão
+    ctx.save();
+    ctx.setLineDash([8, 8]);
+    ctx.strokeStyle = theme.ticketBorder;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(tx + 28, notchY);
+    ctx.lineTo(tx + tw - 28, notchY);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.save();
+    ctx.textAlign = "left";
     ctx.textBaseline = "middle";
-    ctx.fillStyle = "#64748B";
-    ctx.font = "600 20px Inter, system-ui, sans-serif";
-    ctx.fillText("NossosMomentos · Diário do Casal", W / 2, H - 48);
+    ctx.fillStyle = theme.textMuted;
+    ctx.font = `700 16px ${sans}`;
+    ctx.fillText(
+        `ADMIT TWO  ·  ${user1.name.split(" ")[0].toUpperCase()} & ${user2.name.split(" ")[0].toUpperCase()}  ·  NOSSOSMOMENTOS`,
+        tx + 40,
+        notchY + 42
+    );
+    ctx.restore();
+    drawEditorialBarcode(ctx, tx + tw - 166, notchY + 22, 40, theme.textMuted);
 
     const safeTitle = entry.movie.title
         .toLowerCase()
