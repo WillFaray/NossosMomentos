@@ -119,6 +119,8 @@ export async function resetTestDb(options: { keepBaseUsers?: boolean; resetToDev
 
     const p = testPrismaClient!;
     const deleteOps: any[] = [];
+    if ("collectionItem" in p) deleteOps.push((p as any).collectionItem.deleteMany());
+    if ("collection" in p) deleteOps.push((p as any).collection.deleteMany());
     if ("seriesCheckin" in p) deleteOps.push((p as any).seriesCheckin.deleteMany());
     if ("seriesProgress" in p) deleteOps.push((p as any).seriesProgress.deleteMany());
     deleteOps.push(p.movieReview.deleteMany());
@@ -294,6 +296,37 @@ export async function updateWatchlistProviders(
     providers: import("@/types").WatchProvider[]
 ): Promise<DbWatchlistItem> {
     return (await getActions()).updateWatchlistProviders(tmdbId, mediaType, providers);
+}
+
+export async function getCollections() {
+    return (await getActions()).getCollections();
+}
+
+export async function createCollection(input: import("@/types").CreateCollectionInput) {
+    return (await getActions()).createCollection(input);
+}
+
+export async function updateCollection(id: string, input: import("@/types").UpdateCollectionInput) {
+    return (await getActions()).updateCollection(id, input);
+}
+
+export async function deleteCollection(id: string) {
+    return (await getActions()).deleteCollection(id);
+}
+
+export async function addCollectionItem(
+    collectionId: string,
+    item: import("@/types").CollectionItemInput
+) {
+    return (await getActions()).addCollectionItem(collectionId, item);
+}
+
+export async function removeCollectionItem(
+    collectionId: string,
+    tmdbId: string,
+    mediaType?: "movie" | "tv"
+) {
+    return (await getActions()).removeCollectionItem(collectionId, tmdbId, mediaType);
 }
 
 export async function getUsers(): Promise<DbUser[]> {

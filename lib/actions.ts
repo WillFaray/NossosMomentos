@@ -12,12 +12,19 @@ import type {
     DbSeriesCheckin,
     DbSeriesProgress,
     DbSeriesProgressWithCheckins,
+    DbCollectionItem,
+    DbCollectionWithItems,
     AddSeriesProgressInput,
     AddSeriesCheckinInput,
     AbandonSeriesInput,
     CompleteSeriesInput,
     MovieReviewInput,
-    WatchProvider
+    WatchProvider,
+    CollectionColor,
+    CollectionIcon,
+    CollectionItemInput,
+    CreateCollectionInput,
+    UpdateCollectionInput
 } from "@/types";
 
 export type {
@@ -1279,6 +1286,307 @@ export async function completeSeriesProgress(
 }
 
 /* ------------------------------------------------------------------ */
+/* Coleções e Maratonas Temáticas                                     */
+/* ------------------------------------------------------------------ */
+
+const VALID_COLLECTION_COLORS = new Set<CollectionColor>([
+    "indigo",
+    "rose",
+    "amber",
+    "emerald",
+    "purple",
+    "sky"
+]);
+const VALID_COLLECTION_ICONS = new Set<CollectionIcon>([
+    "folder",
+    "film",
+    "sparkles",
+    "trophy",
+    "heart",
+    "flame"
+]);
+const MAX_COLLECTIONS = 100;
+const MAX_COLLECTION_ITEMS = 200;
+
+function serializeCollection(col: {
+    id: string;
+    name: string;
+    description: string | null;
+    color: string;
+    icon: string;
+    createdAt: Date;
+    updatedAt: Date;
+    items: Array<{
+        id: string;
+        collectionId: string;
+        tmdbId: string;
+        mediaType: string;
+        title: string;
+        posterPath: string;
+        releaseDate: string | null;
+        genres: string;
+        runtime: number | null;
+        position: number;
+        createdAt: Date;
+    }>;
+}): DbCollectionWithItems {
+    return {
+        id: col.id,
+        name: col.name,
+        description: col.description,
+        color: VALID_COLLECTION_COLORS.has(col.color as CollectionColor)
+            ? (col.color as CollectionColor)
+            : "indigo",
+        icon: VALID_COLLECTION_ICONS.has(col.icon as CollectionIcon)
+            ? (col.icon as CollectionIcon)
+            : "folder",
+        createdAt: col.createdAt.toISOString(),
+        updatedAt: col.updatedAt.toISOString(),
+        items: col.items.map((item) => ({
+            id: item.id,
+            collectionId: item.collectionId,
+            tmdbId: item.tmdbId,
+            mediaType: (item.mediaType as MediaType) || "movie",
+            title: item.title,
+            posterPath: item.posterPath,
+            releaseDate: item.releaseDate,
+            genres: parseJsonArray<string>(item.genres),
+            runtime: item.runtime,
+            position: item.position,
+            createdAt: item.createdAt.toISOString()
+        }))
+    };
+}
+
+/** Lista todas as coleções com seus itens ordenados por posição */
+export async function getCollections(): Promise<DbCollectionWithItems[]> {
+    const collections = await prisma.collection.findMany({
+        include: {
+            items: {
+                orderBy: [{ position: "asc" }, { createdAt: "asc" }]
+            }
+        },
+        orderBy: { updatedAt: "desc" }
+    });
+
+    return collections.map(serializeCollection);
+}
+
+/** Cria uma nova coleção (vazia ou pré-preenchida via importação de saga TMDB) */
+export async function createCollection(
+    input: CreateCollectionInput
+): Promise<DbCollectionWithItems> {
+    assert(isNonEmptyString(input.name), "Informe um nome para a coleção.");
+    assert(input.name.trim().length <= 120, "Nome da coleção deve ter no máximo 120 caracteres.");
+    if (input.description !== undefined && input.description !== null) {
+        assert(
+            typeof input.description === "string" && input.description.length <= 400,
+            "Descrição deve ter no máximo 400 caracteres."
+        );
+    }
+
+    const existingCount = await prisma.collection.count();
+    assert(existingCount < MAX_COLLECTIONS, `Limite de ${MAX_COLLECTIONS} coleções atingido.`);
+
+    const color: CollectionColor =
+        input.color && VALID_COLLECTION_COLORS.has(input.color) ? input.color : "indigo";
+    const icon: CollectionIcon =
+        input.icon && VALID_COLLECTION_ICONS.has(input.icon) ? input.icon : "folder";
+
+    const rawItems = Array.isArray(input.items) ? input.items.slice(0, MAX_COLLECTION_ITEMS) : [];
+    const seenKeys = new Set<string>();
+    const uniqueItems: Array<{
+        tmdbId: string;
+        mediaType: MediaType;
+        title: string;
+        posterPath: string;
+        releaseDate: string | null;
+        genres: string;
+        runtime: number | null;
+        position: number;
+    }> = [];
+
+    rawItems.forEach((it) => {
+        if (!isNonEmptyString(it?.tmdbId) || !isNonEmptyString(it?.title)) return;
+        const mType: MediaType = it.mediaType === "tv" ? "tv" : "movie";
+        const key = `${mType}:${it.tmdbId}`;
+        if (seenKeys.has(key)) return;
+        seenKeys.add(key);
+        uniqueItems.push({
+            tmdbId: it.tmdbId.trim().slice(0, 32),
+            mediaType: mType,
+            title: it.title.trim().slice(0, TITLE_MAX),
+            posterPath: typeof it.posterPath === "string" ? it.posterPath.slice(0, URL_MAX) : "",
+            releaseDate: it.releaseDate || null,
+            genres: JSON.stringify(Array.isArray(it.genres) ? validateGenres(it.genres) : []),
+            runtime: typeof it.runtime === "number" && it.runtime > 0 ? it.runtime : null,
+            position: uniqueItems.length
+        });
+    });
+
+    const created = await prisma.collection.create({
+        data: {
+            name: input.name.trim(),
+            description: input.description?.trim() || null,
+            color,
+            icon,
+            items: uniqueItems.length > 0 ? { create: uniqueItems } : undefined
+        },
+        include: {
+            items: {
+                orderBy: [{ position: "asc" }, { createdAt: "asc" }]
+            }
+        }
+    });
+
+    revalidatePath("/colecoes");
+    return serializeCollection(created);
+}
+
+/** Atualiza nome, descrição, cor ou ícone de uma coleção */
+export async function updateCollection(
+    id: string,
+    input: UpdateCollectionInput
+): Promise<DbCollectionWithItems> {
+    assert(isNonEmptyString(id), "ID de coleção inválido.");
+    assert(isNonEmptyString(input.name), "Informe um nome para a coleção.");
+    assert(input.name.trim().length <= 120, "Nome da coleção deve ter no máximo 120 caracteres.");
+    if (input.description !== undefined && input.description !== null) {
+        assert(
+            typeof input.description === "string" && input.description.length <= 400,
+            "Descrição deve ter no máximo 400 caracteres."
+        );
+    }
+
+    const color: CollectionColor =
+        input.color && VALID_COLLECTION_COLORS.has(input.color) ? input.color : "indigo";
+    const icon: CollectionIcon =
+        input.icon && VALID_COLLECTION_ICONS.has(input.icon) ? input.icon : "folder";
+
+    const updated = await prisma.collection.update({
+        where: { id },
+        data: {
+            name: input.name.trim(),
+            description: input.description?.trim() || null,
+            color,
+            icon
+        },
+        include: {
+            items: {
+                orderBy: [{ position: "asc" }, { createdAt: "asc" }]
+            }
+        }
+    });
+
+    revalidatePath("/colecoes");
+    revalidatePath(`/colecoes/${id}`);
+    return serializeCollection(updated);
+}
+
+/** Exclui uma coleção (mantendo intactas as avaliações do Histórico e a Watchlist) */
+export async function deleteCollection(id: string): Promise<void> {
+    assert(isNonEmptyString(id), "ID de coleção inválido.");
+    await prisma.collection.delete({ where: { id } });
+    revalidatePath("/colecoes");
+}
+
+/** Adiciona um filme ou série a uma coleção existente */
+export async function addCollectionItem(
+    collectionId: string,
+    input: CollectionItemInput
+): Promise<DbCollectionItem> {
+    assert(isNonEmptyString(collectionId), "ID de coleção inválido.");
+    assert(isNonEmptyString(input.tmdbId), "ID da obra inválido.");
+    assert(isNonEmptyString(input.title), "Título da obra inválido.");
+
+    const col = await prisma.collection.findUnique({
+        where: { id: collectionId },
+        include: { _count: { select: { items: true } } }
+    });
+    assert(col, "Coleção não encontrada.");
+    assert(
+        col._count.items < MAX_COLLECTION_ITEMS,
+        `Limite de ${MAX_COLLECTION_ITEMS} títulos por coleção atingido.`
+    );
+
+    const resolvedMediaType: MediaType = input.mediaType === "tv" ? "tv" : "movie";
+    const existing = await prisma.collectionItem.findUnique({
+        where: {
+            collectionId_tmdbId_mediaType: {
+                collectionId,
+                tmdbId: input.tmdbId,
+                mediaType: resolvedMediaType
+            }
+        },
+        select: { id: true }
+    });
+    assert(!existing, "Esta obra já está nesta coleção.");
+
+    const safeGenres = Array.isArray(input.genres) ? validateGenres(input.genres) : [];
+
+    const item = await prisma.$transaction(async (tx) => {
+        const createdItem = await tx.collectionItem.create({
+            data: {
+                collectionId,
+                tmdbId: input.tmdbId.trim().slice(0, 32),
+                mediaType: resolvedMediaType,
+                title: input.title.trim().slice(0, TITLE_MAX),
+                posterPath: typeof input.posterPath === "string" ? input.posterPath.slice(0, URL_MAX) : "",
+                releaseDate: input.releaseDate || null,
+                genres: JSON.stringify(safeGenres),
+                runtime: typeof input.runtime === "number" && input.runtime > 0 ? input.runtime : null,
+                position: col._count.items
+            }
+        });
+        await tx.collection.update({
+            where: { id: collectionId },
+            data: { updatedAt: new Date() }
+        });
+        return createdItem;
+    });
+
+    revalidatePath("/colecoes");
+    revalidatePath(`/colecoes/${collectionId}`);
+
+    return {
+        id: item.id,
+        collectionId: item.collectionId,
+        tmdbId: item.tmdbId,
+        mediaType: (item.mediaType as MediaType) || "movie",
+        title: item.title,
+        posterPath: item.posterPath,
+        releaseDate: item.releaseDate,
+        genres: parseJsonArray<string>(item.genres),
+        runtime: item.runtime,
+        position: item.position,
+        createdAt: item.createdAt.toISOString()
+    };
+}
+
+/** Remove um título de uma coleção */
+export async function removeCollectionItem(
+    collectionId: string,
+    tmdbId: string,
+    mediaType: MediaType = "movie"
+): Promise<void> {
+    assert(isNonEmptyString(collectionId), "ID de coleção inválido.");
+    const resolvedMediaType: MediaType = mediaType === "tv" ? "tv" : "movie";
+    await prisma.collectionItem.deleteMany({
+        where: {
+            collectionId,
+            tmdbId,
+            mediaType: resolvedMediaType
+        }
+    });
+    await prisma.collection
+        .update({ where: { id: collectionId }, data: { updatedAt: new Date() } })
+        .catch(() => undefined);
+
+    revalidatePath("/colecoes");
+    revalidatePath(`/colecoes/${collectionId}`);
+}
+
+/* ------------------------------------------------------------------ */
 /* Exportação / Importação / Backup                                    */
 /* ------------------------------------------------------------------ */
 
@@ -1289,11 +1597,12 @@ export interface ExportData {
     reviews: DbMovieReview[];
     watchlist: DbWatchlistItem[];
     seriesProgress?: DbSeriesProgressWithCheckins[];
+    collections?: DbCollectionWithItems[];
 }
 
-/** Exporta todos os dados da aplicação como JSON (versão 2 com seriesProgress) */
+/** Exporta todos os dados da aplicação como JSON (versão 2 com seriesProgress e collections) */
 export async function exportData(): Promise<ExportData> {
-    const [users, reviews, watchlist, seriesProgress] = await Promise.all([
+    const [users, reviews, watchlist, seriesProgress, collections] = await Promise.all([
         getUsers(),
         getReviews(),
         getWatchlist(),
@@ -1304,7 +1613,8 @@ export async function exportData(): Promise<ExportData> {
                 }
             },
             orderBy: { createdAt: "desc" }
-        })
+        }),
+        getCollections()
     ]);
 
     const serializedSeriesProgress: DbSeriesProgressWithCheckins[] = seriesProgress.map((sp) => ({
@@ -1342,7 +1652,8 @@ export async function exportData(): Promise<ExportData> {
         users,
         reviews: reviews.map(({ recommender: _recommender, ...review }) => review),
         watchlist,
-        seriesProgress: serializedSeriesProgress
+        seriesProgress: serializedSeriesProgress,
+        collections
     };
 }
 
@@ -1500,6 +1811,19 @@ function validateImportData(raw: unknown): asserts raw is ExportData {
             }
         }
     }
+
+    // Validação opcional de collections (retrocompatível com backups v1/v2 sem coleções)
+    if (data.collections !== undefined) {
+        assert(Array.isArray(data.collections), "Campo collections deve ser uma lista.");
+        const colIds = new Set<string>();
+        for (const col of data.collections) {
+            assert(isNonEmptyString(col.id), "Coleção com ID inválido.");
+            assert(!colIds.has(col.id), `ID duplicado em collections: "${col.id}".`);
+            colIds.add(col.id);
+            assert(isNonEmptyString(col.name), "Coleção sem nome.");
+            assert(Array.isArray(col.items), `Itens inválidos na coleção "${col.name}".`);
+        }
+    }
 }
 
 /**
@@ -1524,8 +1848,11 @@ export async function importData(
 
     const firstUser = raw.users[0];
     const seriesList = Array.isArray(raw.seriesProgress) ? raw.seriesProgress : [];
+    const collectionsList = Array.isArray(raw.collections) ? raw.collections : [];
 
     await prisma.$transaction([
+        prisma.collectionItem.deleteMany(),
+        prisma.collection.deleteMany(),
         prisma.seriesCheckin.deleteMany(),
         prisma.seriesProgress.deleteMany(),
         prisma.movieReview.deleteMany(),
@@ -1632,11 +1959,46 @@ export async function importData(
                     } : undefined
                 }
             })
+        ),
+        ...collectionsList.map((col) =>
+            prisma.collection.create({
+                data: {
+                    id: col.id,
+                    name: col.name.trim(),
+                    description: col.description?.trim() || null,
+                    color: VALID_COLLECTION_COLORS.has(col.color as CollectionColor)
+                        ? col.color
+                        : "indigo",
+                    icon: VALID_COLLECTION_ICONS.has(col.icon as CollectionIcon)
+                        ? col.icon
+                        : "folder",
+                    items:
+                        col.items && col.items.length > 0
+                            ? {
+                                  create: col.items.map((it, idx) => ({
+                                      id: it.id,
+                                      tmdbId: it.tmdbId,
+                                      mediaType: it.mediaType === "tv" ? "tv" : "movie",
+                                      title: it.title,
+                                      posterPath: it.posterPath || "",
+                                      releaseDate: it.releaseDate || null,
+                                      genres: JSON.stringify(it.genres ?? []),
+                                      runtime:
+                                          typeof it.runtime === "number" && it.runtime > 0
+                                              ? it.runtime
+                                              : null,
+                                      position: typeof it.position === "number" ? it.position : idx
+                                  }))
+                              }
+                            : undefined
+                }
+            })
         )
     ]);
 
     revalidatePath("/");
     revalidatePath("/lista-de-interesse");
+    revalidatePath("/colecoes");
     revalidatePath("/perfis");
     revalidatePath("/configuracoes");
 
@@ -1689,12 +2051,22 @@ export async function mergeData(
 
     validateImportData(raw);
 
-    const [currentUsers, currentReviews, currentWatchlist, currentProgress, currentCheckins] = await Promise.all([
+    const [
+        currentUsers,
+        currentReviews,
+        currentWatchlist,
+        currentProgress,
+        currentCheckins,
+        currentCollections,
+        currentCollectionItems
+    ] = await Promise.all([
         prisma.user.findMany(),
         prisma.movieReview.findMany(),
         prisma.watchlistItem.findMany(),
         prisma.seriesProgress.findMany(),
-        prisma.seriesCheckin.findMany({ select: { id: true } })
+        prisma.seriesCheckin.findMany({ select: { id: true } }),
+        prisma.collection.findMany({ select: { id: true, name: true } }),
+        prisma.collectionItem.findMany({ select: { id: true } })
     ]);
 
     assert(
@@ -1744,6 +2116,15 @@ export async function mergeData(
     );
     const newSeriesProgress = (raw.seriesProgress ?? []).filter(
         (sp) => !existingProgressKeys.has(`${sp.tmdbId}_s${sp.seasonNumber}`)
+    );
+
+    const existingCollectionIds = new Set(currentCollections.map((c) => c.id));
+    const existingCollectionNames = new Set(
+        currentCollections.map((c) => c.name.trim().toLowerCase())
+    );
+    const existingCollectionItemIds = new Set(currentCollectionItems.map((ci) => ci.id));
+    const newCollections = (raw.collections ?? []).filter(
+        (c) => !existingCollectionNames.has(c.name.trim().toLowerCase())
     );
 
     await prisma.$transaction([
@@ -1871,11 +2252,56 @@ export async function mergeData(
                     } : undefined
                 }
             });
+        }),
+        ...newCollections.map((col) => {
+            const safeColId = col.id && !existingCollectionIds.has(col.id) ? col.id : undefined;
+            if (safeColId) existingCollectionIds.add(safeColId);
+            return prisma.collection.create({
+                data: {
+                    ...(safeColId ? { id: safeColId } : {}),
+                    name: col.name.trim(),
+                    description: col.description?.trim() || null,
+                    color: VALID_COLLECTION_COLORS.has(col.color as CollectionColor)
+                        ? col.color
+                        : "indigo",
+                    icon: VALID_COLLECTION_ICONS.has(col.icon as CollectionIcon)
+                        ? col.icon
+                        : "folder",
+                    items:
+                        col.items && col.items.length > 0
+                            ? {
+                                  create: col.items.map((it, idx) => {
+                                      const safeItemId =
+                                          it.id && !existingCollectionItemIds.has(it.id)
+                                              ? it.id
+                                              : undefined;
+                                      if (safeItemId) existingCollectionItemIds.add(safeItemId);
+                                      return {
+                                          ...(safeItemId ? { id: safeItemId } : {}),
+                                          tmdbId: it.tmdbId,
+                                          mediaType: it.mediaType === "tv" ? "tv" : "movie",
+                                          title: it.title,
+                                          posterPath: it.posterPath || "",
+                                          releaseDate: it.releaseDate || null,
+                                          genres: JSON.stringify(it.genres ?? []),
+                                          runtime:
+                                              typeof it.runtime === "number" && it.runtime > 0
+                                                  ? it.runtime
+                                                  : null,
+                                          position:
+                                              typeof it.position === "number" ? it.position : idx
+                                      };
+                                  })
+                              }
+                            : undefined
+                }
+            });
         })
     ]);
 
     revalidatePath("/");
     revalidatePath("/lista-de-interesse");
+    revalidatePath("/colecoes");
     revalidatePath("/perfis");
     revalidatePath("/configuracoes");
 
@@ -1892,6 +2318,8 @@ export async function mergeData(
  */
 export async function resetDatabase(): Promise<void> {
     await prisma.$transaction([
+        prisma.collectionItem.deleteMany(),
+        prisma.collection.deleteMany(),
         prisma.seriesCheckin.deleteMany(),
         prisma.seriesProgress.deleteMany(),
         prisma.movieReview.deleteMany(),
@@ -1901,6 +2329,7 @@ export async function resetDatabase(): Promise<void> {
 
     revalidatePath("/");
     revalidatePath("/lista-de-interesse");
+    revalidatePath("/colecoes");
     revalidatePath("/perfis");
     revalidatePath("/configuracoes");
 }

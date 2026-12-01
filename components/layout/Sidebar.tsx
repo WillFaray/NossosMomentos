@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clapperboard, History, ListPlus, Moon, PlusCircle, Settings, Sun, Users, X } from "lucide-react";
+import { Clapperboard, FolderHeart, History, ListPlus, Moon, PlusCircle, Settings, Sun, Users, X } from "lucide-react";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { cn } from "@/lib/cn";
 
@@ -16,6 +16,7 @@ interface SidebarProps {
 const navItems = [
     { href: "/", label: "Histórico", icon: History },
     { href: "/lista-de-interesse", label: "Lista de Interesse", icon: ListPlus },
+    { href: "/colecoes", label: "Coleções", icon: FolderHeart },
     { href: "/perfis", label: "Perfis", icon: Users },
     { href: "/configuracoes", label: "Configurações", icon: Settings }
 ];

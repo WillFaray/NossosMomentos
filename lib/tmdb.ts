@@ -1,4 +1,13 @@
-import type { MediaType, Movie, TrailerVideo, TvSeason, TvShow, WatchProvider } from "@/types";
+import type {
+    MediaType,
+    Movie,
+    TmdbCollectionDetail,
+    TmdbCollectionSummary,
+    TrailerVideo,
+    TvSeason,
+    TvShow,
+    WatchProvider
+} from "@/types";
 
 const TMDB_API_KEY = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
 const TMDB_READ_ACCESS_TOKEN = process.env.TMDB_READ_ACCESS_TOKEN;
@@ -369,4 +378,61 @@ export async function getTrailerVideo(
 
     const enData = await tmdbFetch(endpoint, { language: "en-US" });
     return pickBestYoutubeTrailer(Array.isArray(enData?.results) ? enData.results : []);
+}
+
+/**
+ * Busca coleções/sagas oficiais de filmes no TMDB (ex: "Senhor dos Anéis", "Harry Potter")
+ */
+export async function searchCollections(query: string): Promise<TmdbCollectionSummary[]> {
+    if (!query.trim()) return [];
+
+    const data = await tmdbFetch("/search/collection", {
+        query: query.trim(),
+        language: "pt-BR",
+        include_adult: "false",
+        page: "1"
+    });
+
+    interface TMDBCollectionResult {
+        id: number;
+        name: string;
+        overview?: string;
+        poster_path: string | null;
+        backdrop_path?: string | null;
+    }
+
+    return ((data.results ?? []) as TMDBCollectionResult[]).slice(0, 8).map((c) => ({
+        id: String(c.id),
+        name: c.name,
+        overview: c.overview || undefined,
+        posterPath: c.poster_path ?? "",
+        backdropPath: c.backdrop_path ?? null
+    }));
+}
+
+/**
+ * Busca os detalhes e todos os filmes de uma coleção oficial do TMDB, ordenados por lançamento.
+ */
+export async function getCollectionDetails(id: string | number): Promise<TmdbCollectionDetail> {
+    const data = await tmdbFetch(`/collection/${id}`, {
+        language: "pt-BR"
+    });
+
+    const parts = ((data.parts ?? []) as TMDBMovieResult[])
+        .map(mapMovie)
+        .sort((a, b) => {
+            if (!a.release_date && !b.release_date) return 0;
+            if (!a.release_date) return 1;
+            if (!b.release_date) return -1;
+            return a.release_date.localeCompare(b.release_date);
+        });
+
+    return {
+        id: String(data.id),
+        name: data.name || "Coleção",
+        overview: data.overview || undefined,
+        posterPath: data.poster_path ?? "",
+        backdropPath: data.backdrop_path ?? null,
+        parts
+    };
 }

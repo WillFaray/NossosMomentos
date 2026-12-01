@@ -295,3 +295,72 @@ export interface CalendarSessionItem {
     checkin?: DbSeriesCheckin;
     seriesProgress?: DbSeriesProgress;
 }
+
+/* ------------------------------------------------------------------ */
+/* Collections & Thematic Marathons                                   */
+/* ------------------------------------------------------------------ */
+
+export type CollectionColor = "indigo" | "rose" | "amber" | "emerald" | "purple" | "sky";
+export type CollectionIcon = "folder" | "film" | "sparkles" | "trophy" | "heart" | "flame";
+
+export interface DbCollectionItem {
+    id: string;
+    collectionId: string;
+    tmdbId: string;
+    mediaType: MediaType | string;
+    title: string;
+    posterPath: string;
+    releaseDate?: string | null;
+    genres: string[];
+    runtime?: number | null;
+    position: number;
+    createdAt?: Date | string;
+}
+
+export interface DbCollectionWithItems {
+    id: string;
+    name: string;
+    description?: string | null;
+    color: CollectionColor | string;
+    icon: CollectionIcon | string;
+    createdAt?: Date | string;
+    updatedAt?: Date | string;
+    items: DbCollectionItem[];
+}
+
+export interface CollectionItemInput {
+    tmdbId: string;
+    mediaType?: MediaType;
+    title: string;
+    posterPath?: string;
+    releaseDate?: string | null;
+    genres?: string[];
+    runtime?: number | null;
+}
+
+export interface CreateCollectionInput {
+    name: string;
+    description?: string | null;
+    color?: CollectionColor;
+    icon?: CollectionIcon;
+    items?: CollectionItemInput[];
+}
+
+export interface UpdateCollectionInput {
+    name: string;
+    description?: string | null;
+    color?: CollectionColor;
+    icon?: CollectionIcon;
+}
+
+export interface TmdbCollectionSummary {
+    id: string;
+    name: string;
+    overview?: string;
+    posterPath: string;
+    backdropPath?: string | null;
+}
+
+export interface TmdbCollectionDetail extends TmdbCollectionSummary {
+    parts: Movie[];
+}

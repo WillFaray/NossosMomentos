@@ -5,7 +5,13 @@ import { ThemeProvider } from "@/components/theme/ThemeProvider";
 import { ReviewProvider } from "@/components/reviews/ReviewProvider";
 import { AppShell } from "@/components/layout/AppShell";
 import { SetupRedirect } from "@/components/setup/SetupRedirect";
-import { getAllSeriesProgress, getReviews, getUsers, getWatchlist } from "@/lib/actions";
+import {
+    getAllSeriesProgress,
+    getCollections,
+    getReviews,
+    getUsers,
+    getWatchlist
+} from "@/lib/actions";
 
 const inter = Inter({ subsets: ["latin"] });
 
@@ -20,11 +26,12 @@ export const metadata: Metadata = {
 const THEME_INIT_SCRIPT = `(function(){try{var s=localStorage.getItem("theme");var m=document.querySelector('meta[name="color-scheme"]');var d=s==="dark"||(s!=="light"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);if(m)m.content=s==="dark"||s==="light"?s:"light dark";}catch(e){}})();`;
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-    const [users, reviews, watchlist, seriesProgress] = await Promise.all([
+    const [users, reviews, watchlist, seriesProgress, collections] = await Promise.all([
         getUsers(),
         getReviews(),
         getWatchlist(),
-        getAllSeriesProgress()
+        getAllSeriesProgress(),
+        getCollections()
     ]);
 
     const needsSetup = users.length !== 2;
@@ -42,6 +49,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                         initialReviews={reviews}
                         initialWatchlist={watchlist}
                         initialSeriesProgress={seriesProgress}
+                        initialCollections={collections}
                     >
                         <SetupRedirect userCount={users.length}>
                             {needsSetup ? (

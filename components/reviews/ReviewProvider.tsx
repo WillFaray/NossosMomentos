@@ -5,7 +5,11 @@ import type {
     AbandonSeriesInput,
     AddSeriesCheckinInput,
     AddSeriesProgressInput,
+    CollectionItemInput,
     CompleteSeriesInput,
+    CreateCollectionInput,
+    DbCollectionItem,
+    DbCollectionWithItems,
     DbMovieReview,
     DbSeriesCheckin,
     DbSeriesProgress,
@@ -15,21 +19,27 @@ import type {
     MediaType,
     Movie,
     Review,
+    UpdateCollectionInput,
     User
 } from "@/types";
 import {
     abandonSeriesProgress,
+    addCollectionItem,
     addMovieReview,
     addSeriesCheckin,
     addSeriesProgress,
     addToWatchlist,
     completeSeriesProgress,
+    createCollection,
+    deleteCollection,
     deleteMovieReview,
     deleteSeriesCheckin,
     deleteSeriesProgress,
+    removeCollectionItem,
     removeFromWatchlist,
     syncWatchlistProviders,
     toggleWatchlistVote,
+    updateCollection,
     updateMovieReview
 } from "@/lib/actions";
 
@@ -67,6 +77,7 @@ interface ReviewProviderValue {
     watchlist: Movie[];
     seriesProgress: DbSeriesProgressWithCheckins[];
     allSeriesProgress: DbSeriesProgressWithCheckins[];
+    collections: DbCollectionWithItems[];
     updateUser: (updated: User) => void;
     addEntry: (entry: EntryInput) => Promise<void>;
     updateEntry: (id: string, entry: EntryInput) => Promise<void>;
@@ -75,6 +86,11 @@ interface ReviewProviderValue {
     removeFromWatchlist: (id: string, mediaType?: MediaType) => Promise<void>;
     toggleWatchlistVote: (id: string, mediaType: MediaType, userId: string) => Promise<void>;
     syncWatchlistProviders: (force?: boolean) => Promise<void>;
+    createCollection: (input: CreateCollectionInput) => Promise<DbCollectionWithItems>;
+    updateCollection: (id: string, input: UpdateCollectionInput) => Promise<DbCollectionWithItems>;
+    deleteCollection: (id: string) => Promise<void>;
+    addCollectionItem: (collectionId: string, item: CollectionItemInput) => Promise<DbCollectionItem>;
+    removeCollectionItem: (collectionId: string, tmdbId: string, mediaType?: MediaType) => Promise<void>;
     startSeriesProgress: (input: AddSeriesProgressInput) => Promise<DbSeriesProgress>;
     checkinSeries: (input: AddSeriesCheckinInput) => Promise<DbSeriesCheckin>;
     deleteCheckin: (checkinId: string) => Promise<void>;
@@ -89,6 +105,7 @@ interface ReviewProviderProps {
     initialReviews: DbMovieReview[];
     initialWatchlist: DbWatchlistItem[];
     initialSeriesProgress?: DbSeriesProgressWithCheckins[];
+    initialCollections?: DbCollectionWithItems[];
 }
 
 const ReviewContext = createContext<ReviewProviderValue | null>(null);
@@ -117,7 +134,8 @@ export function ReviewProvider({
     initialUsers,
     initialReviews,
     initialWatchlist,
-    initialSeriesProgress = []
+    initialSeriesProgress = [],
+    initialCollections = []
 }: ReviewProviderProps) {
     const [users, setUsers] = useState<User[]>(() => initialUsers.map(toAppUser));
     const [reviews, setReviews] = useState<Review[]>(() => initialReviews.map(toAppReview));
@@ -126,6 +144,9 @@ export function ReviewProvider({
     );
     const [allSeriesProgress, setAllSeriesProgress] = useState<DbSeriesProgressWithCheckins[]>(
         () => initialSeriesProgress
+    );
+    const [collections, setCollections] = useState<DbCollectionWithItems[]>(
+        () => initialCollections
     );
 
     const [movieData, setMovieData] = useState<Map<string, Movie>>(() => {
@@ -163,6 +184,10 @@ export function ReviewProvider({
     useEffect(() => {
         setAllSeriesProgress(initialSeriesProgress);
     }, [initialSeriesProgress]);
+
+    useEffect(() => {
+        setCollections(initialCollections);
+    }, [initialCollections]);
 
     const seriesProgress = useMemo(
         () => allSeriesProgress.filter((s) => s.status === "watching"),
@@ -707,6 +732,104 @@ export function ReviewProvider({
         [reportError, reportSuccess]
     );
 
+    const createCollectionHandler = useCallback(
+        async (input: CreateCollectionInput) => {
+            try {
+                const created = await createCollection(input);
+                setCollections((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
+                reportSuccess(`Coleção "${created.name}" criada!`);
+                return created;
+            } catch (error) {
+                console.error("Erro ao criar coleção:", error);
+                reportError(
+                    error instanceof Error ? error.message : "Não foi possível criar a coleção."
+                );
+                throw error;
+            }
+        },
+        [reportError, reportSuccess]
+    );
+
+    const updateCollectionHandler = useCallback(
+        async (id: string, input: UpdateCollectionInput) => {
+            try {
+                const updated = await updateCollection(id, input);
+                setCollections((prev) => prev.map((c) => (c.id === id ? updated : c)));
+                reportSuccess("Coleção atualizada.");
+                return updated;
+            } catch (error) {
+                console.error("Erro ao atualizar coleção:", error);
+                reportError("Não foi possível atualizar a coleção.");
+                throw error;
+            }
+        },
+        [reportError, reportSuccess]
+    );
+
+    const deleteCollectionHandler = useCallback(
+        async (id: string) => {
+            try {
+                await deleteCollection(id);
+                setCollections((prev) => prev.filter((c) => c.id !== id));
+                reportSuccess("Coleção excluída.");
+            } catch (error) {
+                console.error("Erro ao excluir coleção:", error);
+                reportError("Não foi possível excluir a coleção.");
+                throw error;
+            }
+        },
+        [reportError, reportSuccess]
+    );
+
+    const addCollectionItemHandler = useCallback(
+        async (collectionId: string, item: CollectionItemInput) => {
+            try {
+                const created = await addCollectionItem(collectionId, item);
+                setCollections((prev) =>
+                    prev.map((c) =>
+                        c.id === collectionId ? { ...c, items: [...c.items, created] } : c
+                    )
+                );
+                reportSuccess(`"${created.title}" adicionado à coleção.`);
+                return created;
+            } catch (error) {
+                console.error("Erro ao adicionar item à coleção:", error);
+                reportError(
+                    error instanceof Error ? error.message : "Não foi possível adicionar à coleção."
+                );
+                throw error;
+            }
+        },
+        [reportError, reportSuccess]
+    );
+
+    const removeCollectionItemHandler = useCallback(
+        async (collectionId: string, tmdbId: string, mediaType: MediaType = "movie") => {
+            try {
+                await removeCollectionItem(collectionId, tmdbId, mediaType);
+                const targetKey = getMediaKey(tmdbId, mediaType);
+                setCollections((prev) =>
+                    prev.map((c) =>
+                        c.id === collectionId
+                            ? {
+                                  ...c,
+                                  items: c.items.filter(
+                                      (it) => getMediaKey(it.tmdbId, it.mediaType) !== targetKey
+                                  )
+                              }
+                            : c
+                    )
+                );
+                reportSuccess("Título removido da coleção.");
+            } catch (error) {
+                console.error("Erro ao remover item da coleção:", error);
+                reportError("Não foi possível remover o título da coleção.");
+                throw error;
+            }
+        },
+        [reportError, reportSuccess]
+    );
+
     const contextValue = useMemo<ReviewProviderValue>(() => ({
         users,
         movies,
@@ -714,6 +837,7 @@ export function ReviewProvider({
         watchlist,
         seriesProgress,
         allSeriesProgress,
+        collections,
         updateUser: updateUserHandler,
         addEntry,
         updateEntry: updateEntryHandler,
@@ -722,6 +846,11 @@ export function ReviewProvider({
         removeFromWatchlist: removeFromWatchlistHandler,
         toggleWatchlistVote: toggleWatchlistVoteHandler,
         syncWatchlistProviders: syncWatchlistProvidersHandler,
+        createCollection: createCollectionHandler,
+        updateCollection: updateCollectionHandler,
+        deleteCollection: deleteCollectionHandler,
+        addCollectionItem: addCollectionItemHandler,
+        removeCollectionItem: removeCollectionItemHandler,
         startSeriesProgress: startSeriesProgressHandler,
         checkinSeries: checkinSeriesHandler,
         deleteCheckin: deleteCheckinHandler,
@@ -735,6 +864,7 @@ export function ReviewProvider({
         watchlist,
         seriesProgress,
         allSeriesProgress,
+        collections,
         updateUserHandler,
         addEntry,
         updateEntryHandler,
@@ -743,6 +873,11 @@ export function ReviewProvider({
         removeFromWatchlistHandler,
         toggleWatchlistVoteHandler,
         syncWatchlistProvidersHandler,
+        createCollectionHandler,
+        updateCollectionHandler,
+        deleteCollectionHandler,
+        addCollectionItemHandler,
+        removeCollectionItemHandler,
         startSeriesProgressHandler,
         checkinSeriesHandler,
         deleteCheckinHandler,
