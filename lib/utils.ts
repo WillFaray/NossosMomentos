@@ -20,6 +20,34 @@ export function getMediaKey(tmdbId: string, mediaType?: string | null): string {
 }
 
 /**
+ * Monta a URL para a tela de Adicionar Registro com parâmetros padronizados
+ * (ex: vindo da Lista de Interesse, Modal de Detalhes ou Roleta).
+ */
+export function buildAddEntryUrl(options: {
+    tmdbId: string;
+    mediaType?: "movie" | "tv" | string;
+    mode?: "watching";
+    from?: "watchlist";
+    recommendedBy?: string | null;
+}): string {
+    const params = new URLSearchParams();
+    params.set("tmdbId", options.tmdbId);
+    if (options.mediaType === "tv") {
+        params.set("mediaType", "tv");
+    }
+    if (options.mode) {
+        params.set("mode", options.mode);
+    }
+    if (options.from) {
+        params.set("from", options.from);
+    }
+    if (options.recommendedBy) {
+        params.set("recommendedBy", options.recommendedBy);
+    }
+    return `/adicionar?${params.toString()}`;
+}
+
+/**
  * Constrói a lista unificada de HistoryEntry a partir de reviews, movies e users.
  * Calcula corretamente re-watches sem confundir temporadas diferentes (S01 vs S02)
  * nem colidir filmes e séries com o mesmo tmdbId.

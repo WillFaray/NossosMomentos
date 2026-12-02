@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
     BookmarkCheck,
     CheckCircle2,
@@ -25,7 +25,6 @@ import { DatePicker } from "@/components/ui/DatePicker";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { PosterImage } from "@/components/ui/PosterImage";
 import { StarRatingInput } from "@/components/ui/StarRatingInput";
-import { Toast } from "@/components/ui/Toast";
 import { DualReviewInput } from "@/components/common/DualReviewInput";
 import { WatchedDatesPicker } from "@/components/common/WatchedDatesPicker";
 import { MovieSearch } from "./MovieSearch";
@@ -34,6 +33,7 @@ import { cn } from "@/lib/cn";
 type SeriesEntryMode = "completed" | "watching" | "abandoned";
 
 export function AddEntryForm() {
+    const router = useRouter();
     const searchParams = useSearchParams();
     const urlTmdbId = searchParams.get("tmdbId");
     const urlMediaType =
@@ -41,6 +41,8 @@ export function AddEntryForm() {
             ? "tv"
             : "movie";
     const urlMode = searchParams.get("mode");
+    const urlFrom = searchParams.get("from");
+    const urlRecommendedBy = searchParams.get("recommendedBy");
     const urlSeasonParam = searchParams.get("season");
     const urlSeasonNum = useMemo(() => {
         if (!urlSeasonParam) return null;
@@ -50,6 +52,11 @@ export function AddEntryForm() {
 
     const { addEntry, startSeriesProgress, users, reviews, watchlist, movies } =
         useReviews();
+
+    const loadedUrlKeyRef = useRef<string | null>(null);
+    const [cameFromWatchlist, setCameFromWatchlist] = useState(
+        () => urlFrom === "watchlist"
+    );
 
     const [mediaType, setMediaType] = useState<MediaType>(urlMediaType);
     const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
@@ -67,7 +74,12 @@ export function AddEntryForm() {
     const [textReviewUser2, setTextReviewUser2] = useState("");
     const [platform, setPlatform] = useState("");
     const [customRuntime, setCustomRuntime] = useState<string>("");
-    const [recommendedBy, setRecommendedBy] = useState(users[0]?.id ?? "");
+    const [recommendedBy, setRecommendedBy] = useState(() => {
+        if (urlRecommendedBy && users.some((u) => u.id === urlRecommendedBy)) {
+            return urlRecommendedBy;
+        }
+        return users[0]?.id ?? "";
+    });
     const [removeWatchlistOnSave, setRemoveWatchlistOnSave] = useState(true);
 
     // Campos exclusivos de Série (TV)
@@ -87,9 +99,14 @@ export function AddEntryForm() {
     const [abandonReasonChip, setAbandonReasonChip] = useState<string>(ABANDON_REASONS[0]);
     const [customAbandonReason, setCustomAbandonReason] = useState("");
 
-    const [toastMessage, setToastMessage] = useState<string | null>(null);
     const [errors, setErrors] = useState<string[]>([]);
     const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        if (!recommendedBy && users[0]?.id) {
+            setRecommendedBy(users[0].id);
+        }
+    }, [recommendedBy, users]);
 
     const isTv =
         mediaType === "tv" || selectedMovie?.mediaType === "tv";
@@ -219,13 +236,34 @@ export function AddEntryForm() {
 
     // Carrega obra automaticamente caso tmdbId venha na URL (ex: via Watchlist ou Roleta)
     useEffect(() => {
-        if (!urlTmdbId || selectedMovie) return;
+        if (!urlTmdbId) {
+            loadedUrlKeyRef.current = null;
+            return;
+        }
+        if (selectedMovie) return;
 
         const targetUrlKey = getMediaKey(urlTmdbId, urlMediaType);
+        if (loadedUrlKeyRef.current === targetUrlKey) return;
+
+        const resolveRecommender = (candidate?: string | null): string | null => {
+            if (candidate && users.some((u) => u.id === candidate)) {
+                return candidate;
+            }
+            return null;
+        };
+
         const fromWatchlist = watchlist.find(
             (m) => getMediaKey(m.id, m.mediaType) === targetUrlKey
         );
         if (fromWatchlist) {
+            loadedUrlKeyRef.current = targetUrlKey;
+            setCameFromWatchlist(true);
+            const preselected =
+                resolveRecommender(urlRecommendedBy) ??
+                resolveRecommender(fromWatchlist.addedBy);
+            if (preselected) {
+                setRecommendedBy(preselected);
+            }
             if (fromWatchlist.mediaType === "tv" || urlMediaType === "tv") {
                 setMediaType("tv");
             }
@@ -240,6 +278,14 @@ export function AddEntryForm() {
             (m) => getMediaKey(m.id, m.mediaType) === targetUrlKey
         );
         if (fromMovies) {
+            loadedUrlKeyRef.current = targetUrlKey;
+            if (urlFrom === "watchlist") {
+                setCameFromWatchlist(true);
+            }
+            const preselected = resolveRecommender(urlRecommendedBy);
+            if (preselected) {
+                setRecommendedBy(preselected);
+            }
             if (fromMovies.mediaType === "tv" || urlMediaType === "tv") {
                 setMediaType("tv");
             }
@@ -265,6 +311,14 @@ export function AddEntryForm() {
             .then((data) => {
                 const item = data.tv || data.movie;
                 if (active && item) {
+                    loadedUrlKeyRef.current = targetUrlKey;
+                    if (urlFrom === "watchlist") {
+                        setCameFromWatchlist(true);
+                    }
+                    const preselected = resolveRecommender(urlRecommendedBy);
+                    if (preselected) {
+                        setRecommendedBy(preselected);
+                    }
                     if (urlMediaType === "tv" || item.mediaType === "tv") {
                         setMediaType("tv");
                     }
@@ -284,7 +338,16 @@ export function AddEntryForm() {
         return () => {
             active = false;
         };
-    }, [urlTmdbId, urlMediaType, watchlist, movies, selectedMovie]);
+    }, [
+        urlTmdbId,
+        urlMediaType,
+        urlFrom,
+        urlRecommendedBy,
+        watchlist,
+        movies,
+        users,
+        selectedMovie
+    ]);
 
     // Histórico de sessões anteriores desta obra (respeitando mediaType)
     const previousSessions = useMemo(() => {
@@ -345,16 +408,41 @@ export function AddEntryForm() {
     };
 
     const handleSelectMovie = (movie: Movie) => {
+        const resolvedMediaType = isTv ? "tv" : (movie.mediaType || "movie");
+        const targetKey = getMediaKey(movie.id, resolvedMediaType);
+        const watchlistMatch = watchlist.find(
+            (m) => getMediaKey(m.id, m.mediaType) === targetKey
+        );
+        if (
+            watchlistMatch?.addedBy &&
+            users.some((u) => u.id === watchlistMatch.addedBy)
+        ) {
+            setRecommendedBy(watchlistMatch.addedBy);
+        } else if (users[0]?.id) {
+            setRecommendedBy(users[0].id);
+        }
         setSelectedMovie({
             ...movie,
-            mediaType: isTv ? "tv" : (movie.mediaType || "movie")
+            mediaType: resolvedMediaType
         });
-        setToastMessage(null);
         setErrors([]);
     };
 
-    const resetForm = (msg?: string) => {
+    const clearSelectedMovie = () => {
         setSelectedMovie(null);
+        setCameFromWatchlist(false);
+        if (users[0]?.id) {
+            setRecommendedBy(users[0].id);
+        }
+        setErrors([]);
+        if (urlTmdbId) {
+            router.replace("/adicionar");
+        }
+    };
+
+    const resetForm = () => {
+        setSelectedMovie(null);
+        setCameFromWatchlist(false);
         setDateWatched(getTodayDateString());
         setWatchedDates([getTodayDateString()]);
         setRatingUser1(0);
@@ -370,9 +458,8 @@ export function AddEntryForm() {
         setCurrentEpisodeInProgress(0);
         setCustomAbandonReason("");
         setErrors([]);
-        if (msg) {
-            setToastMessage(msg);
-            window.setTimeout(() => setToastMessage(null), 3500);
+        if (urlTmdbId) {
+            router.replace("/adicionar");
         }
     };
 
@@ -430,6 +517,10 @@ export function AddEntryForm() {
                     removeFromWatchlist: shouldRemoveFromWatchlist
                 });
 
+                if (cameFromWatchlist) {
+                    router.push("/");
+                    return;
+                }
                 resetForm();
             } catch (error) {
                 console.error("Erro ao iniciar série:", error);
@@ -536,11 +627,11 @@ export function AddEntryForm() {
                         seriesMode === "abandoned" ? finalAbandonReason : null
                 });
 
-                resetForm(
-                    seriesMode === "abandoned"
-                        ? "Série registrada como abandonada no histórico!"
-                        : "Temporada/série adicionada ao histórico!"
-                );
+                if (cameFromWatchlist) {
+                    router.push("/lista-de-interesse");
+                    return;
+                }
+                resetForm();
             } else {
                 const parsedRuntime = customRuntime.trim()
                     ? parseInt(customRuntime, 10)
@@ -567,7 +658,11 @@ export function AddEntryForm() {
                     mediaType: "movie"
                 });
 
-                resetForm("Filme adicionado ao histórico!");
+                if (cameFromWatchlist) {
+                    router.push("/lista-de-interesse");
+                    return;
+                }
+                resetForm();
             }
         } catch (error) {
             console.error("Erro ao salvar registro:", error);
@@ -588,9 +683,10 @@ export function AddEntryForm() {
                     onClick={() => {
                         setMediaType("movie");
                         if (selectedMovie?.mediaType === "tv") {
-                            setSelectedMovie(null);
+                            clearSelectedMovie();
+                        } else {
+                            setErrors([]);
                         }
-                        setErrors([]);
                     }}
                     className={cn(
                         "flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold transition-all",
@@ -607,9 +703,10 @@ export function AddEntryForm() {
                     onClick={() => {
                         setMediaType("tv");
                         if (selectedMovie && selectedMovie.mediaType !== "tv") {
-                            setSelectedMovie(null);
+                            clearSelectedMovie();
+                        } else {
+                            setErrors([]);
                         }
-                        setErrors([]);
                     }}
                     className={cn(
                         "flex flex-1 items-center justify-center gap-2 rounded-lg py-2 text-sm font-semibold transition-all",
@@ -688,7 +785,7 @@ export function AddEntryForm() {
                                 </p>
                                 <button
                                     type="button"
-                                    onClick={() => setSelectedMovie(null)}
+                                    onClick={clearSelectedMovie}
                                     className="mt-3 inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
                                 >
                                     <X size={14} />
@@ -1353,13 +1450,6 @@ export function AddEntryForm() {
                     </form>
                 )
             )}
-
-            {/* Toast de sucesso */}
-            <Toast
-                open={Boolean(toastMessage)}
-                message={toastMessage ?? ""}
-                onClose={() => setToastMessage(null)}
-            />
         </div>
     );
 }

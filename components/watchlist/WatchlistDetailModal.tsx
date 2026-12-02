@@ -14,6 +14,7 @@ import {
     useMediaExtras
 } from "@/components/ui/TrailerModal";
 import { cn } from "@/lib/cn";
+import { buildAddEntryUrl } from "@/lib/utils";
 
 interface WatchlistDetailModalProps {
     open: boolean;
@@ -320,7 +321,13 @@ export function WatchlistDetailModal({
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         {isTv && (
                                             <Link
-                                                href={`/adicionar?tmdbId=${movie.id}&mediaType=tv&mode=watching`}
+                                                href={buildAddEntryUrl({
+                                                    tmdbId: movie.id,
+                                                    mediaType: "tv",
+                                                    mode: "watching",
+                                                    from: "watchlist",
+                                                    recommendedBy: movie.addedBy
+                                                })}
                                                 onClick={onClose}
                                                 className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500/25"
                                             >
@@ -329,11 +336,12 @@ export function WatchlistDetailModal({
                                             </Link>
                                         )}
                                         <Link
-                                            href={
-                                                isTv
-                                                    ? `/adicionar?tmdbId=${movie.id}&mediaType=tv`
-                                                    : `/adicionar?tmdbId=${movie.id}`
-                                            }
+                                            href={buildAddEntryUrl({
+                                                tmdbId: movie.id,
+                                                mediaType: isTv ? "tv" : "movie",
+                                                from: "watchlist",
+                                                recommendedBy: movie.addedBy
+                                            })}
                                             onClick={onClose}
                                             className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500"
                                         >

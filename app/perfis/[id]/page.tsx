@@ -34,6 +34,9 @@ interface ProfilePageProps {
 }
 
 const RATING_STEPS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+const FAVORITE_MIN_RATING = 4;
+const DISAPPOINTMENT_MAX_RATING = 2.5;
+const RECOMMENDATION_SUCCESS_MIN_RATING = 4;
 
 function formatCompactDate(dateStr?: string | null): string {
     if (!dateStr) return "";
@@ -71,7 +74,7 @@ export default function ProfilePage({ params }: ProfilePageProps) {
         topDisappointments,
         allDisappointments,
         recommendedReviews,
-        bestRecommendation,
+        topSuccessRecommendations,
         allRecommendations,
         recentEntries,
         allRecent,
@@ -90,7 +93,7 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                 topDisappointments: [] as { reviewId: string; movie: (typeof movies)[number]; rating: number }[],
                 allDisappointments: [] as { reviewId: string; movie: (typeof movies)[number]; rating: number; dateWatched: string }[],
                 recommendedReviews: [] as { review: Review; movie: (typeof movies)[number] }[],
-                bestRecommendation: null as { reviewId: string; movie: (typeof movies)[number]; rating: number } | null,
+                topSuccessRecommendations: [] as { review: Review; movie: (typeof movies)[number] }[],
                 allRecommendations: [] as { reviewId: string; movie: (typeof movies)[number]; rating: number; dateWatched: string }[],
                 recentEntries: [] as { reviewId: string; movie: (typeof movies)[number]; rating: number; dateWatched: string }[],
                 allRecent: [] as { reviewId: string; movie: (typeof movies)[number]; rating: number; dateWatched: string }[],
@@ -130,19 +133,9 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                 ? rated.reduce((sum, { review }) => sum + review[selfKey], 0) / rated.length
                 : 0;
 
-        // 3 Favoritos (maiores notas deste usuário)
-        const topFavs = [...rated]
-            .sort(
-                (a, b) =>
-                    b.review[selfKey] - a.review[selfKey] ||
-                    b.review.dateWatched.localeCompare(a.review.dateWatched)
-            )
-            .slice(0, 3)
-            .map(({ review, movie }) => ({ reviewId: review.id, movie, rating: review[selfKey] }));
-
         // Todos os favoritos: nota >= 4, ordenados maior -> menor
         const allFavs = rated
-            .filter(({ review }) => review[selfKey] >= 4)
+            .filter(({ review }) => review[selfKey] >= FAVORITE_MIN_RATING)
             .sort(
                 (a, b) =>
                     b.review[selfKey] - a.review[selfKey] ||
@@ -150,19 +143,12 @@ export default function ProfilePage({ params }: ProfilePageProps) {
             )
             .map(({ review, movie }) => ({ reviewId: review.id, movie, rating: review[selfKey] }));
 
-        // 3 Decepções (menores notas deste usuário)
-        const topDisapp = [...rated]
-            .sort(
-                (a, b) =>
-                    a.review[selfKey] - b.review[selfKey] ||
-                    b.review.dateWatched.localeCompare(a.review.dateWatched)
-            )
-            .slice(0, 3)
-            .map(({ review, movie }) => ({ reviewId: review.id, movie, rating: review[selfKey] }));
+        // 3 Favoritos (maiores notas >= 4 deste usuário)
+        const topFavs = allFavs.slice(0, 3);
 
         // Todas as decepções: nota <= 2.5, ordenados menor -> maior
         const allDisapp = rated
-            .filter(({ review }) => review[selfKey] <= 2.5)
+            .filter(({ review }) => review[selfKey] <= DISAPPOINTMENT_MAX_RATING)
             .sort(
                 (a, b) =>
                     a.review[selfKey] - b.review[selfKey] ||
@@ -170,23 +156,32 @@ export default function ProfilePage({ params }: ProfilePageProps) {
             )
             .map(({ review, movie }) => ({ reviewId: review.id, movie, rating: review[selfKey] }));
 
-        // Filmes indicados por este usuário
+        // 3 Decepções (menores notas <= 2.5 deste usuário)
+        const topDisapp = allDisapp.slice(0, 3);
+
+        // Filmes/séries indicados por este usuário (usado na taxa de acerto geral)
         const recReviews = rated.filter(({ review }) => review.recommendedBy === user.id);
 
-        // Maior sucesso de indicação (maior nota do OUTRO)
-        const bestRec = [...recReviews].sort((a, b) => b.review[otherKey] - a.review[otherKey])[0];
+        // Sucessos de indicação: nota do OUTRO >= 4, ordenados maior -> menor
+        const successfulRecs = recReviews
+            .filter(({ review }) => review[otherKey] >= RECOMMENDATION_SUCCESS_MIN_RATING)
+            .sort(
+                (a, b) =>
+                    b.review[otherKey] - a.review[otherKey] ||
+                    b.review.dateWatched.localeCompare(a.review.dateWatched)
+            );
 
-        // Todos os sucessos de indicação
-        const allRecs = [...recReviews]
-            .sort((a, b) => b.review[otherKey] - a.review[otherKey])
-            .map(({ review, movie }) => ({
-                reviewId: review.id,
-                movie,
-                rating: review[selfKey],
-                otherRating: review[otherKey],
-                recommender: user,
-                dateWatched: review.dateWatched
-            }));
+        const topSuccessRecs = successfulRecs.slice(0, 3);
+
+        // Todos os sucessos de indicação (nota do outro >= 4)
+        const allRecs = successfulRecs.map(({ review, movie }) => ({
+            reviewId: review.id,
+            movie,
+            rating: review[selfKey],
+            otherRating: review[otherKey],
+            recommender: user,
+            dateWatched: review.dateWatched
+        }));
 
         // Avaliações mais recentes (ordenadas por data decrescente)
         const sortedByDate = [...rated].sort(
@@ -280,7 +275,7 @@ export default function ProfilePage({ params }: ProfilePageProps) {
             topDisappointments: topDisapp,
             allDisappointments: allDisapp,
             recommendedReviews: recReviews,
-            bestRecommendation: bestRec,
+            topSuccessRecommendations: topSuccessRecs,
             allRecommendations: allRecs,
             recentEntries: recentTop3,
             allRecent: allRecentItems,
@@ -472,12 +467,12 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                     {topFavorites.length > 0 ? (
                         <div className="mt-4 grid grid-cols-3 gap-3">
                             {topFavorites.map((item) => (
-                                <PosterItem key={item.movie.id} item={item} />
+                                <PosterItem key={item.reviewId} item={item} />
                             ))}
                         </div>
                     ) : (
                         <p className="mt-4 text-sm text-gray-400 dark:text-gray-500">
-                            Nenhum favorito ainda.
+                            Nenhum favorito ainda (notas ≥ {FAVORITE_MIN_RATING.toFixed(1)}).
                         </p>
                     )}
                 </section>
@@ -504,12 +499,12 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                     {topDisappointments.length > 0 ? (
                         <div className="mt-4 grid grid-cols-3 gap-3">
                             {topDisappointments.map((item) => (
-                                <PosterItem key={item.movie.id} item={item} />
+                                <PosterItem key={item.reviewId} item={item} />
                             ))}
                         </div>
                     ) : (
                         <p className="mt-4 text-sm text-gray-400 dark:text-gray-500">
-                            Nenhuma decepção ainda.
+                            Nenhuma decepção ainda (notas ≤ {DISAPPOINTMENT_MAX_RATING.toFixed(1)}).
                         </p>
                     )}
                 </section>
@@ -533,12 +528,9 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                             <ChevronRight size={13} />
                         </button>
                     </div>
-                    {bestRecommendation ? (
+                    {topSuccessRecommendations.length > 0 ? (
                         <div className="mt-4 grid grid-cols-3 gap-3">
-                            {recommendedReviews
-                                .sort((a, b) => b.review[otherKey] - a.review[otherKey])
-                                .slice(0, 3)
-                                .map(({ review, movie }) => (
+                            {topSuccessRecommendations.map(({ review, movie }) => (
                                     <div
                                         key={review.id}
                                         onClick={() => setSelectedReviewId(review.id)}
@@ -582,7 +574,7 @@ export default function ProfilePage({ params }: ProfilePageProps) {
                         </div>
                     ) : (
                         <p className="mt-4 text-sm text-gray-400 dark:text-gray-500">
-                            Nenhuma indicação feita ainda.
+                            Nenhum sucesso de indicação ainda (nota ≥ {RECOMMENDATION_SUCCESS_MIN_RATING.toFixed(1)} de {otherUser.name.split(" ")[0]}).
                         </p>
                     )}
                 </section>

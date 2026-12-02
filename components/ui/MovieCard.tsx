@@ -8,6 +8,7 @@ import type { Movie, User } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { PosterImage } from "@/components/ui/PosterImage";
 import { cn } from "@/lib/cn";
+import { buildAddEntryUrl } from "@/lib/utils";
 
 interface MovieCardProps {
     movie: Movie;
@@ -37,9 +38,19 @@ export function MovieCard({
     const isTv = movie.mediaType === "tv";
     const votedByIds = movie.votedByIds ?? [];
     const isMatch = users.length === 2 && users.every((u) => votedByIds.includes(u.id));
-    const addUrl = isTv
-        ? `/adicionar?tmdbId=${movie.id}&mediaType=tv`
-        : `/adicionar?tmdbId=${movie.id}`;
+    const addUrl = buildAddEntryUrl({
+        tmdbId: movie.id,
+        mediaType: isTv ? "tv" : "movie",
+        from: "watchlist",
+        recommendedBy: movie.addedBy
+    });
+    const watchingUrl = buildAddEntryUrl({
+        tmdbId: movie.id,
+        mediaType: "tv",
+        mode: "watching",
+        from: "watchlist",
+        recommendedBy: movie.addedBy
+    });
 
     const handleRemoveClick = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -290,7 +301,7 @@ export function MovieCard({
                         {isTv ? (
                             <>
                                 <Link
-                                    href={`/adicionar?tmdbId=${movie.id}&mediaType=tv&mode=watching`}
+                                    href={watchingUrl}
                                     className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-indigo-600 py-1.5 text-[11px] font-semibold text-white transition-colors hover:bg-indigo-500"
                                 >
                                     <PlayCircle size={13} />

@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { PosterImage } from "@/components/ui/PosterImage";
 import { cn } from "@/lib/cn";
 import { dedupeWatchProviders } from "@/lib/providers";
+import { buildAddEntryUrl } from "@/lib/utils";
 
 export type DurationFilter = "all" | "short" | "medium" | "long";
 export type RouletteMediaFilter = "all" | "movie" | "tv";
@@ -584,7 +585,13 @@ export function RouletteModal({
                                     {result.mediaType === "tv" ? (
                                         <>
                                             <Link
-                                                href={`/adicionar?tmdbId=${result.id}&mediaType=tv&mode=watching`}
+                                                href={buildAddEntryUrl({
+                                                    tmdbId: result.id,
+                                                    mediaType: "tv",
+                                                    mode: "watching",
+                                                    from: "watchlist",
+                                                    recommendedBy: result.addedBy
+                                                })}
                                                 onClick={onClose}
                                                 className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-accent-600 to-accent-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-accent-500/30 transition-all hover:shadow-accent-500/50"
                                             >
@@ -592,7 +599,12 @@ export function RouletteModal({
                                                 Começar maratona!
                                             </Link>
                                             <Link
-                                                href={`/adicionar?tmdbId=${result.id}&mediaType=tv`}
+                                                href={buildAddEntryUrl({
+                                                    tmdbId: result.id,
+                                                    mediaType: "tv",
+                                                    from: "watchlist",
+                                                    recommendedBy: result.addedBy
+                                                })}
                                                 onClick={onClose}
                                                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-50 px-4 py-2.5 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
                                             >
@@ -602,7 +614,12 @@ export function RouletteModal({
                                         </>
                                     ) : (
                                         <Link
-                                            href={`/adicionar?tmdbId=${result.id}`}
+                                            href={buildAddEntryUrl({
+                                                tmdbId: result.id,
+                                                mediaType: "movie",
+                                                from: "watchlist",
+                                                recommendedBy: result.addedBy
+                                            })}
                                             onClick={onClose}
                                             className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-accent-600 to-accent-500 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-accent-500/30 transition-all hover:shadow-accent-500/50"
                                         >

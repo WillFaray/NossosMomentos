@@ -317,12 +317,19 @@ export function ReviewProvider({
                     )
                 );
             }
+            reportSuccess(
+                mediaType === "tv"
+                    ? entry.status === "abandoned"
+                        ? "Série registrada como abandonada no histórico!"
+                        : "Temporada/série adicionada ao histórico!"
+                    : "Filme adicionado ao histórico!"
+            );
         } catch (error) {
             console.error("Erro ao salvar registro:", error);
             reportError("Não foi possível salvar o registro. Tente novamente.");
             throw error;
         }
-    }, [reportError, upsertMovieData]);
+    }, [reportError, reportSuccess, upsertMovieData]);
 
     const updateUserHandler = useCallback((updated: User) => {
         setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));

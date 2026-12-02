@@ -32,19 +32,19 @@ interface ProfileExpansionModalProps {
 const config: Record<ProfileExpansionType, { title: string; empty: string }> = {
     favorites: {
         title: "Todos os Favoritos",
-        empty: "Nenhum filme avaliado com nota ≥ 4 ainda."
+        empty: "Nenhum título avaliado com nota ≥ 4.0 ainda."
     },
     disappointments: {
         title: "Todas as Decepções",
-        empty: "Nenhum filme avaliado com nota ≤ 2.5 ainda."
+        empty: "Nenhum título avaliado com nota ≤ 2.5 ainda."
     },
     recommendations: {
-        title: "Todas as Indicações",
-        empty: "Nenhuma indicação feita ainda."
+        title: "Sucessos de Indicação",
+        empty: "Nenhuma indicação avaliada com nota ≥ 4.0 ainda."
     },
     recent: {
         title: "Histórico de Avaliações",
-        empty: "Nenhum filme avaliado ainda."
+        empty: "Nenhum título avaliado ainda."
     }
 };
 
