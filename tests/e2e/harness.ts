@@ -250,6 +250,10 @@ export async function getReviews(): Promise<DbMovieReview[]> {
     return (await getActions()).getReviews();
 }
 
+export async function enrichReviewsMetadata(force = false) {
+    return (await getActions()).enrichReviewsMetadata(force);
+}
+
 export async function getWatchlist(): Promise<DbWatchlistItem[]> {
     return (await getActions()).getWatchlist();
 }

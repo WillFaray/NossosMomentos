@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
     AlertTriangle,
     CheckCircle2,
+    Clapperboard,
     Database,
     DatabaseBackup,
     Download,
@@ -13,7 +14,9 @@ import {
     KeyRound,
     Loader2,
     Pencil,
+    RefreshCw,
     Settings,
+    Sparkles,
     Trash2,
     Upload,
     Users
@@ -58,13 +61,28 @@ function base64ToBlob(base64: string, type: string): Blob {
 export default function SettingsPage() {
     const router = useRouter();
     const fileInputRef = useRef<HTMLInputElement>(null);
-    const { users, reviews, watchlist, updateUser } = useReviews();
+    const { users, reviews, watchlist, updateUser, enrichHistoryMetadata } = useReviews();
 
     const [exporting, setExporting] = useState(false);
     const [backingUp, setBackingUp] = useState(false);
     const [importing, setImporting] = useState(false);
+    const [enriching, setEnriching] = useState(false);
     const [pendingImport, setPendingImport] = useState<{ data: ExportData; fileName: string } | null>(null);
     const [message, setMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
+
+    const pendingMetadataCount = useMemo(
+        () =>
+            reviews.filter(
+                (r) =>
+                    r.directors === undefined ||
+                    r.cast === undefined ||
+                    r.originCountries === undefined
+            ).length,
+        [reviews]
+    );
+    const enrichedMetadataCount = Math.max(0, reviews.length - pendingMetadataCount);
+    const enrichedPercentage =
+        reviews.length > 0 ? Math.round((enrichedMetadataCount / reviews.length) * 100) : 0;
 
     // Gestão de Perfis em Configurações
     const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -80,6 +98,51 @@ export default function SettingsPage() {
     useEffect(() => {
         checkTmdbStatus().then(setTmdbStatus).catch(() => null);
     }, []);
+
+    const handleEnrichMetadata = async (force = false) => {
+        if (enriching) return;
+        setEnriching(true);
+        setMessage(null);
+        try {
+            const result = await enrichHistoryMetadata(force);
+            if (result.totalPending === 0) {
+                setMessage({
+                    kind: "success",
+                    text: "Todos os registros do histórico já possuem ficha técnica completa."
+                });
+            } else {
+                const failedSuffix =
+                    result.failedTitles > 0
+                        ? ` (${result.failedTitles} ${
+                              result.failedTitles === 1 ? "título não encontrado" : "títulos não encontrados"
+                          } no TMDB)`
+                        : "";
+                setMessage({
+                    kind: result.enrichedReviews > 0 ? "success" : "error",
+                    text:
+                        result.enrichedReviews > 0
+                            ? `Ficha técnica atualizada em ${result.enrichedReviews} ${
+                                  result.enrichedReviews === 1 ? "registro" : "registros"
+                              } (${result.uniqueTitlesFetched} ${
+                                  result.uniqueTitlesFetched === 1 ? "obra consultada" : "obras consultadas"
+                              } no TMDB)${failedSuffix}.`
+                            : `Não foi possível obter ficha técnica do TMDB para os títulos pendentes${failedSuffix}.`
+                });
+            }
+            router.refresh();
+        } catch (error) {
+            console.error("Erro ao enriquecer ficha técnica:", error);
+            setMessage({
+                kind: "error",
+                text:
+                    error instanceof Error
+                        ? error.message
+                        : "Não foi possível enriquecer o histórico via TMDB."
+            });
+        } finally {
+            setEnriching(false);
+        }
+    };
 
     const handleExport = async () => {
         setExporting(true);
@@ -335,6 +398,103 @@ export default function SettingsPage() {
                         </div>
                     ))}
                 </div>
+            </div>
+
+            {/* Enriquecimento de Ficha Técnica (TMDB) */}
+            <div className="space-y-3">
+                <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                    Ficha Técnica do Histórico (TMDB)
+                </h2>
+                <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800">
+                    <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex items-start gap-3.5">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
+                                <Clapperboard size={20} />
+                            </span>
+                            <div className="space-y-1.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="font-semibold text-gray-900 dark:text-white">
+                                        Diretores, elenco e países de origem
+                                    </h3>
+                                    {reviews.length > 0 && pendingMetadataCount === 0 && (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                            <CheckCircle2 size={12} />
+                                            100% completo
+                                        </span>
+                                    )}
+                                    {pendingMetadataCount > 0 && (
+                                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:bg-amber-500/15 dark:text-amber-300">
+                                            {pendingMetadataCount}{" "}
+                                            {pendingMetadataCount === 1 ? "pendente" : "pendentes"}
+                                        </span>
+                                    )}
+                                </div>
+                                <p className="text-sm text-gray-500 dark:text-gray-400">
+                                    Preenche automaticamente diretores/criadores, elenco principal, país de origem e idioma original para registros antigos do diário, liberando os novos rankings em Perfis.
+                                </p>
+                                {reviews.length > 0 && (
+                                    <div className="max-w-md pt-1">
+                                        <div className="flex items-center justify-between text-xs text-gray-500 dark:text-gray-400">
+                                            <span>
+                                                {enrichedMetadataCount} de {reviews.length}{" "}
+                                                {reviews.length === 1 ? "registro enriquecido" : "registros enriquecidos"}
+                                            </span>
+                                            <span className="font-semibold text-gray-700 dark:text-gray-300">
+                                                {enrichedPercentage}%
+                                            </span>
+                                        </div>
+                                        <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
+                                            <div
+                                                className="h-full rounded-full bg-indigo-600 transition-all duration-500 dark:bg-indigo-500"
+                                                style={{ width: `${enrichedPercentage}%` }}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        <div className="flex shrink-0 flex-wrap items-center gap-2">
+                            {pendingMetadataCount > 0 ? (
+                                <button
+                                    type="button"
+                                    onClick={() => handleEnrichMetadata(false)}
+                                    disabled={
+                                        enriching ||
+                                        reviews.length === 0 ||
+                                        (tmdbStatus !== null && !tmdbStatus.configured)
+                                    }
+                                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                    {enriching ? (
+                                        <Loader2 size={16} className="animate-spin" />
+                                    ) : (
+                                        <Sparkles size={16} />
+                                    )}
+                                    {enriching ? "Enriquecendo..." : "Enriquecer via TMDB"}
+                                </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => handleEnrichMetadata(true)}
+                                    disabled={
+                                        enriching ||
+                                        reviews.length === 0 ||
+                                        (tmdbStatus !== null && !tmdbStatus.configured)
+                                    }
+                                    className="inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-800 ring-1 ring-inset ring-gray-200 transition-colors hover:bg-gray-200/80 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-700 dark:hover:bg-gray-700"
+                                >
+                                    {enriching ? (
+                                        <Loader2 size={16} className="animate-spin" />
+                                    ) : (
+                                        <RefreshCw size={15} />
+                                    )}
+                                    {enriching ? "Atualizando..." : "Reatualizar via TMDB"}
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                </section>
             </div>
 
             {/* Backup e Exportação */}

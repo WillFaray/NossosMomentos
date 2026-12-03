@@ -35,12 +35,14 @@ import {
     deleteMovieReview,
     deleteSeriesCheckin,
     deleteSeriesProgress,
+    enrichReviewsMetadata,
     removeCollectionItem,
     removeFromWatchlist,
     syncWatchlistProviders,
     toggleWatchlistVote,
     updateCollection,
-    updateMovieReview
+    updateMovieReview,
+    type EnrichMetadataResult
 } from "@/lib/actions";
 
 import { toAppReview, toAppUser, toMovieFromReview } from "@/lib/adapters";
@@ -82,6 +84,7 @@ interface ReviewProviderValue {
     addEntry: (entry: EntryInput) => Promise<void>;
     updateEntry: (id: string, entry: EntryInput) => Promise<void>;
     deleteEntry: (id: string) => Promise<void>;
+    enrichHistoryMetadata: (force?: boolean) => Promise<EnrichMetadataResult>;
     addToWatchlist: (movie: Movie, addedById?: string) => Promise<void>;
     removeFromWatchlist: (id: string, mediaType?: MediaType) => Promise<void>;
     toggleWatchlistVote: (id: string, mediaType: MediaType, userId: string) => Promise<void>;
@@ -129,6 +132,29 @@ function toWatchlistMovie(item: DbWatchlistItem): Movie {
     };
 }
 
+function buildMovieDataMap(list: DbMovieReview[]): Map<string, Movie> {
+    const map = new Map<string, Movie>();
+    list.forEach((review) => {
+        const movie = toMovieFromReview(review);
+        const key = getMediaKey(movie.id, movie.mediaType);
+        const existing = map.get(key);
+        if (!existing) {
+            map.set(key, movie);
+        } else {
+            map.set(key, {
+                ...movie,
+                runtime: existing.runtime ?? movie.runtime,
+                overview: existing.overview || movie.overview,
+                directors: existing.directors ?? movie.directors,
+                cast: existing.cast ?? movie.cast,
+                originCountries: existing.originCountries ?? movie.originCountries,
+                originalLanguage: existing.originalLanguage ?? movie.originalLanguage
+            });
+        }
+    });
+    return map;
+}
+
 export function ReviewProvider({
     children,
     initialUsers,
@@ -149,14 +175,9 @@ export function ReviewProvider({
         () => initialCollections
     );
 
-    const [movieData, setMovieData] = useState<Map<string, Movie>>(() => {
-        const map = new Map<string, Movie>();
-        initialReviews.forEach((review) => {
-            const movie = toMovieFromReview(review);
-            map.set(getMediaKey(movie.id, movie.mediaType), movie);
-        });
-        return map;
-    });
+    const [movieData, setMovieData] = useState<Map<string, Movie>>(() =>
+        buildMovieDataMap(initialReviews)
+    );
 
     const [toastState, setToastState] = useState<{
         message: string;
@@ -169,12 +190,7 @@ export function ReviewProvider({
 
     useEffect(() => {
         setReviews(initialReviews.map(toAppReview));
-        const map = new Map<string, Movie>();
-        initialReviews.forEach((review) => {
-            const movie = toMovieFromReview(review);
-            map.set(getMediaKey(movie.id, movie.mediaType), movie);
-        });
-        setMovieData(map);
+        setMovieData(buildMovieDataMap(initialReviews));
     }, [initialReviews]);
 
     useEffect(() => {
@@ -249,7 +265,21 @@ export function ReviewProvider({
     const upsertMovieData = useCallback((movie: Movie) => {
         setMovieData((prev) => {
             const next = new Map(prev);
-            next.set(getMediaKey(movie.id, movie.mediaType), movie);
+            const key = getMediaKey(movie.id, movie.mediaType);
+            const existing = prev.get(key);
+            next.set(
+                key,
+                existing
+                    ? {
+                          ...existing,
+                          ...movie,
+                          directors: movie.directors ?? existing.directors,
+                          cast: movie.cast ?? existing.cast,
+                          originCountries: movie.originCountries ?? existing.originCountries,
+                          originalLanguage: movie.originalLanguage ?? existing.originalLanguage
+                      }
+                    : movie
+            );
             return next;
         });
     }, []);
@@ -281,6 +311,10 @@ export function ReviewProvider({
                 runtime: computedRuntime,
                 releaseDate: entry.movie.release_date,
                 overview: entry.movie.overview,
+                directors: entry.movie.directors,
+                cast: entry.movie.cast,
+                originCountries: entry.movie.originCountries,
+                originalLanguage: entry.movie.originalLanguage,
                 recommendedById: entry.recommendedBy,
                 removeFromWatchlist: shouldRemove,
                 mediaType,
@@ -451,6 +485,10 @@ export function ReviewProvider({
                 runtime: computedRuntime,
                 releaseDate: entry.movie.release_date,
                 overview: entry.movie.overview,
+                directors: entry.movie.directors,
+                cast: entry.movie.cast,
+                originCountries: entry.movie.originCountries,
+                originalLanguage: entry.movie.originalLanguage,
                 recommendedById: entry.recommendedBy,
                 mediaType,
                 seasonNumber: entry.seasonNumber ?? null,
@@ -487,6 +525,40 @@ export function ReviewProvider({
             throw error;
         }
     }, [reportError, reportSuccess]);
+
+    const enrichHistoryMetadataHandler = useCallback(
+        async (force = false) => {
+            try {
+                const result = await enrichReviewsMetadata(force);
+                setReviews(result.reviews.map(toAppReview));
+                setMovieData(buildMovieDataMap(result.reviews));
+
+                if (result.totalPending === 0) {
+                    reportSuccess("Todo o histórico já possui ficha técnica completa!");
+                } else if (result.enrichedReviews > 0) {
+                    reportSuccess(
+                        `${result.enrichedReviews} ${
+                            result.enrichedReviews === 1
+                                ? "registro enriquecido"
+                                : "registros enriquecidos"
+                        } com dados do TMDB!`
+                    );
+                } else if (result.failedTitles > 0) {
+                    reportError("Não foi possível consultar o TMDB para os títulos pendentes.");
+                }
+                return result;
+            } catch (error) {
+                console.error("Erro ao enriquecer ficha técnica:", error);
+                const msg =
+                    error instanceof Error
+                        ? error.message
+                        : "Não foi possível enriquecer o histórico via TMDB.";
+                reportError(msg);
+                throw error;
+            }
+        },
+        [reportError, reportSuccess]
+    );
 
     const removeFromWatchlistHandler = useCallback(async (id: string, mediaType?: MediaType) => {
         try {
@@ -849,6 +921,7 @@ export function ReviewProvider({
         addEntry,
         updateEntry: updateEntryHandler,
         deleteEntry: deleteEntryHandler,
+        enrichHistoryMetadata: enrichHistoryMetadataHandler,
         addToWatchlist: addToWatchlistHandler,
         removeFromWatchlist: removeFromWatchlistHandler,
         toggleWatchlistVote: toggleWatchlistVoteHandler,
@@ -876,6 +949,7 @@ export function ReviewProvider({
         addEntry,
         updateEntryHandler,
         deleteEntryHandler,
+        enrichHistoryMetadataHandler,
         addToWatchlistHandler,
         removeFromWatchlistHandler,
         toggleWatchlistVoteHandler,

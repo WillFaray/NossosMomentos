@@ -3,7 +3,7 @@
 import { prisma } from "./db";
 import { revalidatePath } from "next/cache";
 import { getTodayDateString } from "./utils";
-import { getWatchProvidersBr } from "./tmdb";
+import { getMovieDetails, getTvDetails, getWatchProvidersBr } from "./tmdb";
 import type {
     MediaType,
     DbUser,
@@ -95,6 +95,45 @@ function validateGenres(genres: unknown): string[] {
         assert(genre.length <= GENRE_LENGTH_MAX, `Gênero excede ${GENRE_LENGTH_MAX} caracteres.`);
         return genre.trim();
     });
+}
+
+function sanitizeStringList(list: unknown, maxItems: number, maxLength: number): string[] {
+    if (!Array.isArray(list)) return [];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of list) {
+        if (typeof item !== "string") continue;
+        const cleaned = item.trim().slice(0, maxLength);
+        if (!cleaned) continue;
+        const key = cleaned.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push(cleaned);
+        if (result.length >= maxItems) break;
+    }
+    return result;
+}
+
+function sanitizeCountryCodes(codes: unknown): string[] {
+    if (!Array.isArray(codes)) return [];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const code of codes) {
+        if (typeof code !== "string") continue;
+        const upper = code.trim().toUpperCase();
+        if (!/^[A-Z]{2}$/.test(upper)) continue;
+        if (seen.has(upper)) continue;
+        seen.add(upper);
+        result.push(upper);
+        if (result.length >= 10) break;
+    }
+    return result;
+}
+
+function sanitizeLanguageCode(code: unknown): string | null {
+    if (typeof code !== "string") return null;
+    const cleaned = code.trim().toLowerCase().slice(0, 16);
+    return cleaned || null;
 }
 
 /**
@@ -223,6 +262,10 @@ function serializeReview(review: {
     runtime?: number | null;
     releaseDate?: string | null;
     overview?: string | null;
+    directors?: string | null;
+    cast?: string | null;
+    originCountries?: string | null;
+    originalLanguage?: string | null;
     mediaType?: string | null;
     seasonNumber?: number | null;
     seasonName?: string | null;
@@ -241,6 +284,14 @@ function serializeReview(review: {
         runtime: review.runtime ?? null,
         releaseDate: review.releaseDate ?? null,
         overview: review.overview ?? null,
+        directors:
+            review.directors != null ? parseJsonArray<string>(review.directors) : undefined,
+        cast: review.cast != null ? parseJsonArray<string>(review.cast) : undefined,
+        originCountries:
+            review.originCountries != null
+                ? parseJsonArray<string>(review.originCountries)
+                : undefined,
+        originalLanguage: review.originalLanguage ?? null,
         mediaType: (review.mediaType as MediaType) || "movie",
         seasonNumber: review.seasonNumber ?? null,
         seasonName: review.seasonName ?? null,
@@ -733,6 +784,16 @@ export async function addMovieReview(input: MovieReviewInput): Promise<DbMovieRe
                 runtime: resolvedRuntime,
                 releaseDate: input.releaseDate || null,
                 overview: input.overview || null,
+                directors: Array.isArray(input.directors)
+                    ? JSON.stringify(sanitizeStringList(input.directors, 5, 100))
+                    : null,
+                cast: Array.isArray(input.cast)
+                    ? JSON.stringify(sanitizeStringList(input.cast, 10, 100))
+                    : null,
+                originCountries: Array.isArray(input.originCountries)
+                    ? JSON.stringify(sanitizeCountryCodes(input.originCountries))
+                    : null,
+                originalLanguage: sanitizeLanguageCode(input.originalLanguage),
                 recommendedById: input.recommendedById,
                 mediaType: input.mediaType || "movie",
                 seasonNumber: input.seasonNumber ?? null,
@@ -797,6 +858,32 @@ export async function updateMovieReview(
             runtime: resolvedRuntime,
             releaseDate: input.releaseDate || null,
             overview: input.overview || null,
+            ...(input.directors !== undefined
+                ? {
+                      directors: Array.isArray(input.directors)
+                          ? JSON.stringify(sanitizeStringList(input.directors, 5, 100))
+                          : null
+                  }
+                : {}),
+            ...(input.cast !== undefined
+                ? {
+                      cast: Array.isArray(input.cast)
+                          ? JSON.stringify(sanitizeStringList(input.cast, 10, 100))
+                          : null
+                  }
+                : {}),
+            ...(input.originCountries !== undefined
+                ? {
+                      originCountries: Array.isArray(input.originCountries)
+                          ? JSON.stringify(sanitizeCountryCodes(input.originCountries))
+                          : null
+                  }
+                : {}),
+            ...(input.originalLanguage !== undefined
+                ? {
+                      originalLanguage: sanitizeLanguageCode(input.originalLanguage)
+                  }
+                : {}),
             recommendedById: input.recommendedById,
             mediaType: input.mediaType || "movie",
             seasonNumber: input.seasonNumber ?? null,
@@ -831,6 +918,126 @@ export async function deleteMovieReview(id: string): Promise<void> {
     revalidatePath("/lista-de-interesse");
     revalidatePath("/perfis");
     revalidatePath("/perfis/[id]");
+}
+
+export interface EnrichMetadataResult {
+    totalPending: number;
+    enrichedReviews: number;
+    uniqueTitlesFetched: number;
+    failedTitles: number;
+    reviews: (DbMovieReview & { recommender: DbUser })[];
+}
+
+/**
+ * Busca ficha técnica (diretores/criadores, elenco, países de origem e idioma original)
+ * no TMDB em lote para registros do histórico que ainda não possuem esses metadados.
+ */
+export async function enrichReviewsMetadata(force = false): Promise<EnrichMetadataResult> {
+    const tmdbStatus = await checkTmdbStatus();
+    assert(
+        tmdbStatus.configured,
+        "Chave TMDB não configurada. Adicione TMDB_API_KEY no arquivo .env para enriquecer o histórico."
+    );
+
+    const targets = await prisma.movieReview.findMany({
+        where: force
+            ? undefined
+            : {
+                  OR: [
+                      { directors: null },
+                      { cast: null },
+                      { originCountries: null }
+                  ]
+              },
+        select: {
+            id: true,
+            tmdbId: true,
+            mediaType: true
+        }
+    });
+
+    if (targets.length === 0) {
+        return {
+            totalPending: 0,
+            enrichedReviews: 0,
+            uniqueTitlesFetched: 0,
+            failedTitles: 0,
+            reviews: await getReviews()
+        };
+    }
+
+    // Deduplica chamadas ao TMDB por (mediaType, tmdbId) para rewatches e múltiplas temporadas
+    const groups = new Map<
+        string,
+        { tmdbId: string; mediaType: MediaType; reviewIds: string[] }
+    >();
+    for (const row of targets) {
+        const mType: MediaType = row.mediaType === "tv" ? "tv" : "movie";
+        const key = `${mType}:${row.tmdbId}`;
+        const existing = groups.get(key);
+        if (existing) {
+            existing.reviewIds.push(row.id);
+        } else {
+            groups.set(key, { tmdbId: row.tmdbId, mediaType: mType, reviewIds: [row.id] });
+        }
+    }
+
+    const groupList = Array.from(groups.values());
+    const CHUNK_SIZE = 5;
+    let enrichedReviews = 0;
+    let uniqueTitlesFetched = 0;
+    let failedTitles = 0;
+
+    for (let i = 0; i < groupList.length; i += CHUNK_SIZE) {
+        const chunk = groupList.slice(i, i + CHUNK_SIZE);
+        const results = await Promise.allSettled(
+            chunk.map(async (group) => {
+                const detail =
+                    group.mediaType === "tv"
+                        ? await getTvDetails(group.tmdbId)
+                        : await getMovieDetails(group.tmdbId);
+
+                const directors = sanitizeStringList(detail.directors ?? [], 5, 100);
+                const cast = sanitizeStringList(detail.cast ?? [], 10, 100);
+                const originCountries = sanitizeCountryCodes(detail.originCountries ?? []);
+                const originalLanguage = sanitizeLanguageCode(detail.originalLanguage);
+
+                await prisma.movieReview.updateMany({
+                    where: { id: { in: group.reviewIds } },
+                    data: {
+                        directors: JSON.stringify(directors),
+                        cast: JSON.stringify(cast),
+                        originCountries: JSON.stringify(originCountries),
+                        originalLanguage
+                    }
+                });
+
+                return group.reviewIds.length;
+            })
+        );
+
+        for (const res of results) {
+            if (res.status === "fulfilled") {
+                uniqueTitlesFetched += 1;
+                enrichedReviews += res.value;
+            } else {
+                failedTitles += 1;
+            }
+        }
+    }
+
+    revalidatePath("/");
+    revalidatePath("/perfis");
+    revalidatePath("/perfis/[id]");
+    revalidatePath("/configuracoes");
+
+    return {
+        totalPending: targets.length,
+        enrichedReviews,
+        uniqueTitlesFetched,
+        failedTitles,
+        reviews: await getReviews()
+    };
 }
 
 /* ------------------------------------------------------------------ */
@@ -1074,6 +1281,31 @@ export async function deleteSeriesProgress(id: string): Promise<{ success: boole
     return { success: true };
 }
 
+/** Busca ficha técnica opcional de uma série no TMDB sem falhar ou rodar em testes */
+async function tryFetchTvCinemaMetadata(tmdbId: string): Promise<{
+    directors?: string;
+    cast?: string;
+    originCountries?: string;
+    originalLanguage?: string | null;
+}> {
+    if (process.env.NODE_ENV === "test" || !/^\d+$/.test(tmdbId)) {
+        return {};
+    }
+    try {
+        const status = await checkTmdbStatus();
+        if (!status.configured) return {};
+        const detail = await getTvDetails(tmdbId);
+        return {
+            directors: JSON.stringify(sanitizeStringList(detail.directors ?? [], 5, 100)),
+            cast: JSON.stringify(sanitizeStringList(detail.cast ?? [], 10, 100)),
+            originCountries: JSON.stringify(sanitizeCountryCodes(detail.originCountries ?? [])),
+            originalLanguage: sanitizeLanguageCode(detail.originalLanguage)
+        };
+    } catch {
+        return {};
+    }
+}
+
 /** Marca uma série em andamento como abandonada com avaliação leve */
 export async function abandonSeriesProgress(
     id: string,
@@ -1123,6 +1355,7 @@ export async function abandonSeriesProgress(
 
     const reviewText =
         input.textReview?.trim() || `Série abandonada: ${input.abandonedReason.trim()}`;
+    const tvMetadata = await tryFetchTvCinemaMetadata(progress.tmdbId);
 
     const review = await prisma.$transaction(async (tx) => {
         await tx.seriesProgress.update({
@@ -1148,6 +1381,7 @@ export async function abandonSeriesProgress(
                 runtime: totalRuntime > 0 ? totalRuntime : null,
                 releaseDate: progress.firstAirDate,
                 overview: progress.overview,
+                ...tvMetadata,
                 recommendedById: recommenderId,
                 mediaType: "tv",
                 seasonNumber: progress.seasonNumber,
@@ -1230,6 +1464,7 @@ export async function completeSeriesProgress(
             : progress.runtimePerEpisode || 45;
     const totalRuntime = episodesWatched * runtimePerEpisode;
     const shouldRemoveWatchlist = input.removeFromWatchlist === true;
+    const tvMetadata = await tryFetchTvCinemaMetadata(progress.tmdbId);
 
     const review = await prisma.$transaction(async (tx) => {
         if (shouldRemoveWatchlist) {
@@ -1263,6 +1498,7 @@ export async function completeSeriesProgress(
                 runtime: totalRuntime > 0 ? totalRuntime : null,
                 releaseDate: progress.firstAirDate,
                 overview: progress.overview,
+                ...tvMetadata,
                 recommendedById: recommenderId,
                 mediaType: "tv",
                 seasonNumber: progress.seasonNumber,
@@ -1914,6 +2150,16 @@ export async function importData(
                     runtime: typeof review.runtime === "number" && review.runtime > 0 ? review.runtime : null,
                     releaseDate: review.releaseDate || null,
                     overview: review.overview || null,
+                    directors: Array.isArray(review.directors)
+                        ? JSON.stringify(sanitizeStringList(review.directors, 5, 100))
+                        : null,
+                    cast: Array.isArray(review.cast)
+                        ? JSON.stringify(sanitizeStringList(review.cast, 10, 100))
+                        : null,
+                    originCountries: Array.isArray(review.originCountries)
+                        ? JSON.stringify(sanitizeCountryCodes(review.originCountries))
+                        : null,
+                    originalLanguage: sanitizeLanguageCode(review.originalLanguage),
                     recommendedById: review.recommendedById,
                     mediaType: review.mediaType || "movie",
                     seasonNumber: review.seasonNumber ?? null,
@@ -2153,6 +2399,16 @@ export async function mergeData(
                     runtime: typeof review.runtime === "number" && review.runtime > 0 ? review.runtime : null,
                     releaseDate: review.releaseDate || null,
                     overview: review.overview || null,
+                    directors: Array.isArray(review.directors)
+                        ? JSON.stringify(sanitizeStringList(review.directors, 5, 100))
+                        : null,
+                    cast: Array.isArray(review.cast)
+                        ? JSON.stringify(sanitizeStringList(review.cast, 10, 100))
+                        : null,
+                    originCountries: Array.isArray(review.originCountries)
+                        ? JSON.stringify(sanitizeCountryCodes(review.originCountries))
+                        : null,
+                    originalLanguage: sanitizeLanguageCode(review.originalLanguage),
                     recommendedById: recommenderId,
                     mediaType: review.mediaType || "movie",
                     seasonNumber: review.seasonNumber ?? null,

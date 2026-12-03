@@ -17,10 +17,12 @@ import {
 import Image from "next/image";
 import type { MediaType, Movie, TvSeason } from "@/types";
 import { formatDate, getMediaKey, getPosterUrl, getTodayDateString } from "@/lib/utils";
+import { getCountryInfo } from "@/lib/countries";
 import { formatDuration, parseRuntimeInput } from "@/lib/runtime";
 import { ABANDON_REASONS, PLATFORM_OPTIONS } from "@/lib/constants";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Avatar } from "@/components/ui/Avatar";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { PosterImage } from "@/components/ui/PosterImage";
@@ -54,6 +56,7 @@ export function AddEntryForm() {
         useReviews();
 
     const loadedUrlKeyRef = useRef<string | null>(null);
+    const fetchedMovieDetailIdRef = useRef<string | null>(null);
     const [cameFromWatchlist, setCameFromWatchlist] = useState(
         () => urlFrom === "watchlist"
     );
@@ -111,9 +114,10 @@ export function AddEntryForm() {
     const isTv =
         mediaType === "tv" || selectedMovie?.mediaType === "tv";
 
-    // Atualiza duração quando um filme é selecionado (busca detalhes no TMDB se runtime não veio na busca)
+    // Atualiza duração e ficha técnica (diretor, elenco, país, idioma) quando um filme é selecionado
     useEffect(() => {
         if (!selectedMovie) {
+            fetchedMovieDetailIdRef.current = null;
             setCustomRuntime("");
             setLoadingMovieDetails(false);
             return;
@@ -123,15 +127,32 @@ export function AddEntryForm() {
             return;
         }
 
-        if (selectedMovie.runtime && selectedMovie.runtime > 0) {
+        if (fetchedMovieDetailIdRef.current === selectedMovie.id) {
+            return;
+        }
+
+        const hasRuntime = Boolean(selectedMovie.runtime && selectedMovie.runtime > 0);
+        const hasTechnicalDetails =
+            selectedMovie.directors !== undefined &&
+            selectedMovie.originCountries !== undefined;
+
+        fetchedMovieDetailIdRef.current = selectedMovie.id;
+
+        if (hasRuntime) {
             setCustomRuntime(String(selectedMovie.runtime));
+        } else {
+            setCustomRuntime("");
+        }
+
+        if (hasRuntime && hasTechnicalDetails) {
             setLoadingMovieDetails(false);
             return;
         }
 
         let active = true;
-        setCustomRuntime("");
-        setLoadingMovieDetails(true);
+        if (!hasRuntime) {
+            setLoadingMovieDetails(true);
+        }
 
         fetch(`/api/movies/${selectedMovie.id}`)
             .then((res) => (res.ok ? res.json() : null))
@@ -139,13 +160,14 @@ export function AddEntryForm() {
                 if (!active || !data?.movie) return;
                 const detail: Movie = data.movie;
                 if (detail.runtime && detail.runtime > 0) {
-                    setCustomRuntime(String(detail.runtime));
+                    setCustomRuntime((prev) => (prev ? prev : String(detail.runtime)));
                 }
                 setSelectedMovie((prev) =>
                     prev && prev.id === detail.id
                         ? {
                               ...prev,
                               ...detail,
+                              runtime: prev.runtime || detail.runtime,
                               mediaType: "movie"
                           }
                         : prev
@@ -161,7 +183,8 @@ export function AddEntryForm() {
         return () => {
             active = false;
         };
-    }, [selectedMovie?.id, selectedMovie?.runtime, selectedMovie?.mediaType, mediaType]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedMovie?.id, selectedMovie?.mediaType, mediaType]);
 
     // Busca detalhes completos das temporadas quando uma série de TV é selecionada
     useEffect(() => {
@@ -783,6 +806,47 @@ export function AddEntryForm() {
                                     {selectedMovie.genres.length > 0 &&
                                         ` · ${selectedMovie.genres.join(", ")}`}
                                 </p>
+                                {((selectedMovie.directors && selectedMovie.directors.length > 0) ||
+                                    (selectedMovie.originCountries &&
+                                        selectedMovie.originCountries.length > 0)) && (
+                                    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                        {selectedMovie.directors &&
+                                            selectedMovie.directors.length > 0 && (
+                                                <span>
+                                                    {isTv ? "Criação" : "Direção"}:{" "}
+                                                    <strong className="font-medium text-gray-700 dark:text-gray-300">
+                                                        {selectedMovie.directors.slice(0, 2).join(", ")}
+                                                    </strong>
+                                                </span>
+                                            )}
+                                        {selectedMovie.originCountries &&
+                                            selectedMovie.originCountries.length > 0 && (
+                                                <span className="inline-flex flex-wrap items-center gap-1.5">
+                                                    {selectedMovie.directors &&
+                                                        selectedMovie.directors.length > 0 && (
+                                                            <span aria-hidden="true">·</span>
+                                                        )}
+                                                    {selectedMovie.originCountries
+                                                        .slice(0, 2)
+                                                        .map((code) => {
+                                                            const info = getCountryInfo(code);
+                                                            return (
+                                                                <span
+                                                                    key={code}
+                                                                    className="inline-flex items-center gap-1"
+                                                                >
+                                                                    <CountryFlag
+                                                                        code={info.code}
+                                                                        size="sm"
+                                                                    />
+                                                                    <span>{info.name}</span>
+                                                                </span>
+                                                            );
+                                                        })}
+                                                </span>
+                                            )}
+                                    </p>
+                                )}
                                 <button
                                     type="button"
                                     onClick={clearSelectedMovie}

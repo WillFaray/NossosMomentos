@@ -20,6 +20,10 @@ export function toMovieFromReview(dbReview: DbMovieReview): Movie {
         genres: dbReview.genres,
         overview: dbReview.overview ?? undefined,
         runtime: dbReview.runtime ?? undefined,
+        directors: dbReview.directors,
+        cast: dbReview.cast,
+        originCountries: dbReview.originCountries,
+        originalLanguage: dbReview.originalLanguage ?? null,
         mediaType: dbReview.mediaType ?? "movie",
         runtimePerEpisode: dbReview.runtimePerEpisode ?? undefined
     };
@@ -51,6 +55,10 @@ export function toAppReview(dbReview: DbMovieReview): Review {
         runtime: dbReview.runtime ?? undefined,
         overview: dbReview.overview ?? undefined,
         releaseDate: dbReview.releaseDate ?? undefined,
+        directors: dbReview.directors,
+        cast: dbReview.cast,
+        originCountries: dbReview.originCountries,
+        originalLanguage: dbReview.originalLanguage ?? null,
         mediaType: dbReview.mediaType ?? "movie",
         seasonNumber: dbReview.seasonNumber ?? null,
         seasonName: dbReview.seasonName ?? null,

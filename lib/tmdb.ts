@@ -14,6 +14,20 @@ const TMDB_API_KEY = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_AP
 const TMDB_READ_ACCESS_TOKEN = process.env.TMDB_READ_ACCESS_TOKEN;
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
 
+interface TMDBCreditsPayload {
+    cast?: Array<{
+        id?: number;
+        name?: string;
+        order?: number;
+    }>;
+    crew?: Array<{
+        id?: number;
+        name?: string;
+        job?: string;
+        department?: string;
+    }>;
+}
+
 interface TMDBMovieResult {
     id: number;
     title: string;
@@ -24,6 +38,10 @@ interface TMDBMovieResult {
     genre_ids?: number[];
     genres?: { id: number; name: string }[];
     runtime?: number;
+    original_language?: string;
+    origin_country?: string[];
+    production_countries?: Array<{ iso_3166_1: string; name?: string }>;
+    credits?: TMDBCreditsPayload;
 }
 
 interface TMDBTvResult {
@@ -39,6 +57,11 @@ interface TMDBTvResult {
     number_of_seasons?: number;
     number_of_episodes?: number;
     episode_run_time?: number[];
+    original_language?: string;
+    origin_country?: string[];
+    production_countries?: Array<{ iso_3166_1: string; name?: string }>;
+    created_by?: Array<{ id?: number; name?: string }>;
+    credits?: TMDBCreditsPayload;
     last_episode_to_air?: {
         id: number;
         name: string;
@@ -137,12 +160,63 @@ async function tmdbFetch(path: string, params: Record<string, string> = {}) {
     return res.json();
 }
 
+function extractUniqueStrings(values: Array<string | undefined | null>, limit: number): string[] {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const raw of values) {
+        const clean = raw?.trim();
+        if (!clean) continue;
+        const key = clean.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push(clean);
+        if (result.length >= limit) break;
+    }
+    return result;
+}
+
+function extractCountries(
+    originCountry?: string[],
+    productionCountries?: Array<{ iso_3166_1: string }>
+): string[] {
+    const fromProd = (productionCountries ?? []).map((c) => c.iso_3166_1?.toUpperCase());
+    const fromOrigin = (originCountry ?? []).map((c) => c?.toUpperCase());
+    const raw = fromProd.length > 0 ? fromProd : fromOrigin;
+    return extractUniqueStrings(
+        raw.filter((c): c is string => Boolean(c && /^[A-Z]{2}$/.test(c))),
+        5
+    );
+}
+
 function mapMovie(movie: TMDBMovieResult): Movie {
     const genres = movie.genres
         ? movie.genres.map((g) => g.name)
         : (movie.genre_ids ?? [])
             .map((id) => GENRE_MAP[id])
             .filter((name): name is string => Boolean(name));
+
+    const directors = movie.credits?.crew
+        ? extractUniqueStrings(
+              movie.credits.crew
+                  .filter((c) => c.job === "Director")
+                  .map((c) => c.name),
+              3
+          )
+        : undefined;
+
+    const cast = movie.credits?.cast
+        ? extractUniqueStrings(
+              [...movie.credits.cast]
+                  .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
+                  .map((c) => c.name),
+              6
+          )
+        : undefined;
+
+    const originCountries =
+        movie.production_countries || movie.origin_country
+            ? extractCountries(movie.origin_country, movie.production_countries)
+            : undefined;
 
     return {
         id: String(movie.id),
@@ -153,6 +227,10 @@ function mapMovie(movie: TMDBMovieResult): Movie {
         genres,
         overview: movie.overview || undefined,
         runtime: typeof movie.runtime === "number" && movie.runtime > 0 ? movie.runtime : undefined,
+        directors,
+        cast,
+        originCountries,
+        originalLanguage: movie.original_language || null,
         mediaType: "movie"
     };
 }
@@ -187,6 +265,37 @@ function mapTv(tv: TMDBTvResult): TvShow {
               .sort((a, b) => a.season_number - b.season_number)
         : undefined;
 
+    const creators = tv.created_by
+        ? extractUniqueStrings(
+              tv.created_by.map((c) => c.name),
+              3
+          )
+        : undefined;
+    const directorsFromCrew =
+        (!creators || creators.length === 0) && tv.credits?.crew
+            ? extractUniqueStrings(
+                  tv.credits.crew
+                      .filter((c) => c.job === "Director" || c.job === "Executive Producer")
+                      .map((c) => c.name),
+                  3
+              )
+            : undefined;
+    const directors = creators && creators.length > 0 ? creators : directorsFromCrew;
+
+    const cast = tv.credits?.cast
+        ? extractUniqueStrings(
+              [...tv.credits.cast]
+                  .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
+                  .map((c) => c.name),
+              6
+          )
+        : undefined;
+
+    const originCountries =
+        tv.origin_country || tv.production_countries
+            ? extractCountries(tv.origin_country, tv.production_countries)
+            : undefined;
+
     return {
         id: String(tv.id),
         title: tv.name,
@@ -197,6 +306,10 @@ function mapTv(tv: TMDBTvResult): TvShow {
         first_air_date: tv.first_air_date || "",
         genres,
         overview: tv.overview || undefined,
+        directors,
+        cast,
+        originCountries,
+        originalLanguage: tv.original_language || null,
         mediaType: "tv",
         numberOfSeasons: tv.number_of_seasons,
         numberOfEpisodes: tv.number_of_episodes,
@@ -223,11 +336,12 @@ export async function searchMovies(query: string): Promise<Movie[]> {
 }
 
 /**
- * Retorna os detalhes de um filme específico pelo ID
+ * Retorna os detalhes de um filme específico pelo ID (incluindo créditos: direção e elenco)
  */
 export async function getMovieDetails(id: string | number): Promise<Movie> {
     const data = await tmdbFetch(`/movie/${id}`, {
-        language: "pt-BR"
+        language: "pt-BR",
+        append_to_response: "credits"
     });
 
     return mapMovie(data);
@@ -250,11 +364,12 @@ export async function searchTv(query: string): Promise<TvShow[]> {
 }
 
 /**
- * Retorna os detalhes de uma série específica pelo ID (incluindo temporadas e duração por episódio)
+ * Retorna os detalhes de uma série específica pelo ID (incluindo temporadas, duração por episódio e créditos)
  */
 export async function getTvDetails(id: string | number): Promise<TvShow> {
     const data = await tmdbFetch(`/tv/${id}`, {
-        language: "pt-BR"
+        language: "pt-BR",
+        append_to_response: "credits"
     });
 
     return mapTv(data);

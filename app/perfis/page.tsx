@@ -5,23 +5,29 @@ import {
     ArrowRight,
     CalendarRange,
     CheckCheck,
+    Clapperboard,
     Flame,
+    Globe,
     HeartHandshake,
     Scale,
+    Sparkles,
     Star,
     Trophy,
     Tv,
+    UserRound,
     Users
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Avatar } from "@/components/ui/Avatar";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { StarRating } from "@/components/ui/StarRating";
 import { ReviewDetailModal } from "@/components/history/ReviewDetailModal";
 import { WrappedModal } from "@/components/wrapped/WrappedModal";
 import { WrappedTriggerButton } from "@/components/wrapped/WrappedTriggerButton";
-import { buildHistoryEntries, getPosterUrl } from "@/lib/utils";
+import { buildHistoryEntries, getMediaKey, getPosterUrl } from "@/lib/utils";
+import { getCountryInfo } from "@/lib/countries";
 import { cn } from "@/lib/cn";
 import type { Movie, Review, User } from "@/types";
 
@@ -267,6 +273,179 @@ export default function ProfilesPage() {
             }))
             .sort((a, b) => b.count - a.count);
     }, [reviews]);
+
+    // Obras únicas (deduplicando rewatches/temporadas da mesma obra para rankings de Ficha Técnica)
+    const uniqueCinemaWorks = useMemo(() => {
+        const map = new Map<
+            string,
+            {
+                key: string;
+                title: string;
+                directors: string[];
+                cast: string[];
+                originCountries: string[];
+                ratingSum: number;
+                sessions: number;
+            }
+        >();
+
+        for (const { movie, review } of validEntries) {
+            const mediaType = review.mediaType || movie.mediaType || "movie";
+            const key = getMediaKey(movie.id, mediaType);
+            const avg = (review.ratingUser1 + review.ratingUser2) / 2;
+            const directors =
+                (movie.directors?.length ? movie.directors : review.directors) ?? [];
+            const cast = (movie.cast?.length ? movie.cast : review.cast) ?? [];
+            const originCountries =
+                (movie.originCountries?.length
+                    ? movie.originCountries
+                    : review.originCountries) ?? [];
+
+            const existing = map.get(key);
+            if (!existing) {
+                map.set(key, {
+                    key,
+                    title: movie.title,
+                    directors,
+                    cast,
+                    originCountries,
+                    ratingSum: avg,
+                    sessions: 1
+                });
+            } else {
+                existing.ratingSum += avg;
+                existing.sessions += 1;
+                if (existing.directors.length === 0 && directors.length > 0) {
+                    existing.directors = directors;
+                }
+                if (existing.cast.length === 0 && cast.length > 0) {
+                    existing.cast = cast;
+                }
+                if (existing.originCountries.length === 0 && originCountries.length > 0) {
+                    existing.originCountries = originCountries;
+                }
+            }
+        }
+
+        return Array.from(map.values()).map((item) => ({
+            ...item,
+            avgRating: item.ratingSum / item.sessions
+        }));
+    }, [validEntries]);
+
+    // Ranking de Diretores / Criadores Favoritos
+    const directorStats = useMemo(() => {
+        const map = new Map<string, { name: string; count: number; sum: number; titles: string[] }>();
+        for (const work of uniqueCinemaWorks) {
+            for (const dir of work.directors) {
+                const clean = dir.trim();
+                if (!clean) continue;
+                const key = clean.toLowerCase();
+                const curr = map.get(key) ?? { name: clean, count: 0, sum: 0, titles: [] };
+                curr.count += 1;
+                curr.sum += work.avgRating;
+                curr.titles.push(work.title);
+                map.set(key, curr);
+            }
+        }
+        return Array.from(map.values())
+            .map((d) => ({ ...d, avgRating: d.sum / d.count }))
+            .sort(
+                (a, b) =>
+                    b.count - a.count ||
+                    b.avgRating - a.avgRating ||
+                    a.name.localeCompare(b.name, "pt-BR")
+            )
+            .slice(0, 6);
+    }, [uniqueCinemaWorks]);
+
+    // Ranking de Elenco Mais Visto (prioriza atores/atrizes com 2+ obras; fallback para 1+ se ainda houver poucos dados)
+    const castStats = useMemo(() => {
+        const map = new Map<string, { name: string; count: number; sum: number; titles: string[] }>();
+        for (const work of uniqueCinemaWorks) {
+            for (const person of work.cast) {
+                const clean = person.trim();
+                if (!clean) continue;
+                const key = clean.toLowerCase();
+                const curr = map.get(key) ?? { name: clean, count: 0, sum: 0, titles: [] };
+                curr.count += 1;
+                curr.sum += work.avgRating;
+                curr.titles.push(work.title);
+                map.set(key, curr);
+            }
+        }
+        const all = Array.from(map.values())
+            .map((p) => ({ ...p, avgRating: p.sum / p.count }))
+            .sort(
+                (a, b) =>
+                    b.count - a.count ||
+                    b.avgRating - a.avgRating ||
+                    a.name.localeCompare(b.name, "pt-BR")
+            );
+        const repeated = all.filter((p) => p.count >= 2);
+        return (repeated.length >= 3 ? repeated : all).slice(0, 6);
+    }, [uniqueCinemaWorks]);
+
+    // Ranking de Países Mais Assistidos
+    const countrySummary = useMemo(() => {
+        const map = new Map<string, { code: string; count: number; sum: number }>();
+        let worksWithCountry = 0;
+
+        for (const work of uniqueCinemaWorks) {
+            if (work.originCountries.length > 0) {
+                worksWithCountry += 1;
+            }
+            for (const rawCode of work.originCountries) {
+                const code = rawCode.trim().toUpperCase();
+                if (!code) continue;
+                const curr = map.get(code) ?? { code, count: 0, sum: 0 };
+                curr.count += 1;
+                curr.sum += work.avgRating;
+                map.set(code, curr);
+            }
+        }
+
+        const items = Array.from(map.values())
+            .map((c) => {
+                const info = getCountryInfo(c.code);
+                return {
+                    code: info.code,
+                    flag: info.flag,
+                    name: info.name,
+                    count: c.count,
+                    avgRating: c.sum / c.count,
+                    percentage:
+                        worksWithCountry > 0 ? Math.round((c.count / worksWithCountry) * 100) : 0
+                };
+            })
+            .sort(
+                (a, b) =>
+                    b.count - a.count ||
+                    b.avgRating - a.avgRating ||
+                    a.name.localeCompare(b.name, "pt-BR")
+            );
+
+        return {
+            totalCountries: items.length,
+            topCountries: items.slice(0, 6)
+        };
+    }, [uniqueCinemaWorks]);
+
+    const hasCinemaMetadata =
+        directorStats.length > 0 ||
+        castStats.length > 0 ||
+        countrySummary.topCountries.length > 0;
+
+    const pendingCinemaMetadataCount = useMemo(
+        () =>
+            reviews.filter(
+                (r) =>
+                    r.directors === undefined ||
+                    r.cast === undefined ||
+                    r.originCountries === undefined
+            ).length,
+        [reviews]
+    );
 
     // Enquanto o onboarding não estiver completo, o SetupRedirect cuida do redirecionamento
     if (users.length !== 2) return null;
@@ -909,6 +1088,235 @@ export default function ProfilesPage() {
                     </section>
                 )}
             </div>
+
+            {/* Rankings de Ficha Técnica: Diretores, Elenco e Países */}
+            {hasCinemaMetadata ? (
+                <div className="space-y-6">
+                    {(directorStats.length > 0 || castStats.length > 0) && (
+                        <div
+                            className={cn(
+                                "grid grid-cols-1 gap-6",
+                                directorStats.length > 0 && castStats.length > 0 && "lg:grid-cols-2"
+                            )}
+                        >
+                            {/* Diretores / Criadores Favoritos */}
+                            {directorStats.length > 0 && (
+                                <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
+                                                <Clapperboard size={16} />
+                                            </span>
+                                            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                                Diretores Mais Assistidos
+                                            </h2>
+                                        </div>
+                                        <span className="text-xs text-gray-400 dark:text-gray-500">
+                                            Top {directorStats.length}
+                                        </span>
+                                    </div>
+
+                                    <div className="mt-4 space-y-2.5">
+                                        {directorStats.map((item, idx) => (
+                                            <div
+                                                key={item.name}
+                                                title={item.titles.join(", ")}
+                                                className="flex items-center justify-between gap-3 rounded-xl bg-gray-50/80 px-3.5 py-2.5 dark:bg-gray-800/40"
+                                            >
+                                                <div className="flex min-w-0 items-center gap-2.5">
+                                                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-[11px] font-bold text-gray-600 ring-1 ring-gray-200/80 dark:bg-gray-900/70 dark:text-gray-300 dark:ring-gray-700/70">
+                                                        #{idx + 1}
+                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
+                                                            {item.name}
+                                                        </p>
+                                                        <p className="truncate text-[11px] text-gray-500 dark:text-gray-400">
+                                                            {item.titles.slice(0, 3).join(" · ")}
+                                                            {item.titles.length > 3 ? ` +${item.titles.length - 3}` : ""}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex shrink-0 items-center gap-3 text-xs leading-none tabular-nums">
+                                                    <span className="inline-flex min-w-[3.4rem] items-baseline gap-1 font-semibold text-indigo-600 dark:text-indigo-400">
+                                                        <span>{item.count}</span>
+                                                        <span className="font-normal text-gray-500 dark:text-gray-400">
+                                                            {item.count === 1 ? "obra" : "obras"}
+                                                        </span>
+                                                    </span>
+                                                    <span className="inline-flex min-w-[2.75rem] items-center justify-end gap-1 font-bold text-gray-900 dark:text-white">
+                                                        <span>{item.avgRating.toFixed(1)}</span>
+                                                        <Star
+                                                            size={11}
+                                                            className="-translate-y-[0.5px] shrink-0 fill-gold-400 text-gold-400"
+                                                        />
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
+
+                            {/* Elenco Mais Visto */}
+                            {castStats.length > 0 && (
+                                <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800">
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-purple-50 text-purple-600 dark:bg-purple-500/10 dark:text-purple-400">
+                                                <UserRound size={16} />
+                                            </span>
+                                            <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                                Elenco Mais Visto
+                                            </h2>
+                                        </div>
+                                        <span className="text-xs text-gray-400 dark:text-gray-500">
+                                            Top {castStats.length}
+                                        </span>
+                                    </div>
+
+                                    <div className="mt-4 space-y-2.5">
+                                        {castStats.map((item, idx) => (
+                                            <div
+                                                key={item.name}
+                                                title={item.titles.join(", ")}
+                                                className="flex items-center justify-between gap-3 rounded-xl bg-gray-50/80 px-3.5 py-2.5 dark:bg-gray-800/40"
+                                            >
+                                                <div className="flex min-w-0 items-center gap-2.5">
+                                                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white text-[11px] font-bold text-gray-600 ring-1 ring-gray-200/80 dark:bg-gray-900/70 dark:text-gray-300 dark:ring-gray-700/70">
+                                                        #{idx + 1}
+                                                    </span>
+                                                    <div className="min-w-0">
+                                                        <p className="truncate text-sm font-semibold text-gray-900 dark:text-white">
+                                                            {item.name}
+                                                        </p>
+                                                        <p className="truncate text-[11px] text-gray-500 dark:text-gray-400">
+                                                            {item.titles.slice(0, 3).join(" · ")}
+                                                            {item.titles.length > 3 ? ` +${item.titles.length - 3}` : ""}
+                                                        </p>
+                                                    </div>
+                                                </div>
+
+                                                <div className="flex shrink-0 items-center gap-3 text-xs leading-none tabular-nums">
+                                                    <span className="inline-flex min-w-[3.4rem] items-baseline gap-1 font-semibold text-purple-600 dark:text-purple-400">
+                                                        <span>{item.count}</span>
+                                                        <span className="font-normal text-gray-500 dark:text-gray-400">
+                                                            {item.count === 1 ? "obra" : "obras"}
+                                                        </span>
+                                                    </span>
+                                                    <span className="inline-flex min-w-[2.75rem] items-center justify-end gap-1 font-bold text-gray-900 dark:text-white">
+                                                        <span>{item.avgRating.toFixed(1)}</span>
+                                                        <Star
+                                                            size={11}
+                                                            className="-translate-y-[0.5px] shrink-0 fill-gold-400 text-gold-400"
+                                                        />
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </section>
+                            )}
+                        </div>
+                    )}
+
+                    {/* Países Mais Assistidos */}
+                    {countrySummary.topCountries.length > 0 && (
+                        <section className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800">
+                            <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2">
+                                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400">
+                                        <Globe size={16} />
+                                    </span>
+                                    <h2 className="text-base font-semibold text-gray-900 dark:text-white">
+                                        Países Mais Assistidos
+                                    </h2>
+                                </div>
+                                <span className="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                                    {countrySummary.totalCountries}{" "}
+                                    {countrySummary.totalCountries === 1 ? "país" : "países"}
+                                </span>
+                            </div>
+
+                            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                                {countrySummary.topCountries.map((item) => (
+                                    <div
+                                        key={item.code}
+                                        className="rounded-xl bg-gray-50/80 p-3 dark:bg-gray-800/40"
+                                    >
+                                        <div className="flex items-center justify-between gap-1.5">
+                                            <CountryFlag code={item.code} size="md" />
+                                            <span className="inline-flex items-center gap-0.5 text-xs font-bold leading-none tabular-nums text-gray-900 dark:text-white">
+                                                <span>{item.avgRating.toFixed(1)}</span>
+                                                <Star
+                                                    size={10}
+                                                    className="-translate-y-[0.5px] fill-gold-400 text-gold-400"
+                                                />
+                                            </span>
+                                        </div>
+                                        <p
+                                            className="mt-2 truncate text-xs font-semibold text-gray-800 dark:text-gray-200"
+                                            title={item.name}
+                                        >
+                                            {item.name}
+                                        </p>
+                                        <p className="mt-1 text-base font-bold text-emerald-600 dark:text-emerald-400">
+                                            {item.count}{" "}
+                                            <span className="text-[11px] font-normal text-gray-500 dark:text-gray-400">
+                                                {item.count === 1 ? "obra" : "obras"}
+                                            </span>
+                                        </p>
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+                    )}
+
+                    {pendingCinemaMetadataCount > 0 && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-gray-50/90 px-4 py-2.5 text-xs text-gray-600 ring-1 ring-gray-200/70 dark:bg-gray-800/40 dark:text-gray-300 dark:ring-gray-700/60">
+                            <span>
+                                {pendingCinemaMetadataCount}{" "}
+                                {pendingCinemaMetadataCount === 1
+                                    ? "registro antigo ainda sem ficha técnica."
+                                    : "registros antigos ainda sem ficha técnica."}
+                            </span>
+                            <Link
+                                href="/configuracoes"
+                                className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+                            >
+                                Completar via TMDB
+                                <ArrowRight size={12} />
+                            </Link>
+                        </div>
+                    )}
+                </div>
+            ) : (
+                validEntries.length > 0 && (
+                    <section className="flex flex-col gap-4 rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 sm:flex-row sm:items-center sm:justify-between dark:bg-card-dark dark:ring-gray-800">
+                        <div className="flex items-start gap-3.5">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-500/10 dark:text-indigo-400">
+                                <Sparkles size={18} />
+                            </span>
+                            <div>
+                                <h2 className="text-sm font-semibold text-gray-900 dark:text-white">
+                                    Diretores, Elenco e Países Mais Assistidos
+                                </h2>
+                                <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                                    Enriqueça seu histórico via TMDB com um clique para liberar estes rankings nos Perfis e a Ficha Técnica completa nas obras.
+                                </p>
+                            </div>
+                        </div>
+                        <Link
+                            href="/configuracoes"
+                            className="inline-flex shrink-0 items-center justify-center gap-1.5 self-start rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/80 transition-colors hover:bg-indigo-100 sm:self-auto dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/30 dark:hover:bg-indigo-500/25"
+                        >
+                            Enriquecer em Configurações
+                            <ArrowRight size={13} />
+                        </Link>
+                    </section>
+                )
+            )}
 
             {/* Modal de detalhes ao clicar em qualquer filme */}
             <ReviewDetailModal

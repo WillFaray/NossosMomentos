@@ -4,9 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 import {
     CalendarDays,
     Check,
+    Clapperboard,
     Clock,
     ExternalLink,
     FlagOff,
+    Globe,
     Loader2,
     Pencil,
     PlayCircle,
@@ -14,14 +16,17 @@ import {
     Share2,
     Trash2,
     Tv,
-    UserCheck
+    UserCheck,
+    Users
 } from "lucide-react";
 import Link from "next/link";
 import type { HistoryEntry, User } from "@/types";
 import { formatDate } from "@/lib/utils";
+import { getCountryInfo, getLanguageName } from "@/lib/countries";
 import { formatDuration, getEntryDurationMinutes } from "@/lib/runtime";
 import { exportSessionCardPng } from "@/lib/card-export";
 import { Avatar } from "@/components/ui/Avatar";
+import { CountryFlag } from "@/components/ui/CountryFlag";
 import { Modal } from "@/components/ui/Modal";
 import { PosterImage } from "@/components/ui/PosterImage";
 import { StarRating } from "@/components/ui/StarRating";
@@ -131,6 +136,32 @@ export function ReviewDetailModal({
         trailer,
         loading: loadingExtras
     } = useMediaExtras(entry?.movie.id, isTv ? "tv" : "movie", open && Boolean(entry));
+
+    const directors = useMemo(
+        () =>
+            (entry?.movie.directors?.length
+                ? entry.movie.directors
+                : entry?.review.directors) ?? [],
+        [entry]
+    );
+    const castList = useMemo(
+        () => (entry?.movie.cast?.length ? entry.movie.cast : entry?.review.cast) ?? [],
+        [entry]
+    );
+    const originCountries = useMemo(
+        () =>
+            (entry?.movie.originCountries?.length
+                ? entry.movie.originCountries
+                : entry?.review.originCountries) ?? [],
+        [entry]
+    );
+    const originalLanguage =
+        entry?.movie.originalLanguage || entry?.review.originalLanguage || null;
+    const hasTechnicalInfo =
+        directors.length > 0 ||
+        castList.length > 0 ||
+        originCountries.length > 0 ||
+        Boolean(originalLanguage);
 
     return (
         <>
@@ -280,6 +311,86 @@ export function ReviewDetailModal({
                                         >
                                             {entry.movie.overview}
                                         </p>
+                                    </div>
+                                )}
+
+                                {/* Ficha Técnica (Direção/Criação, Elenco, Origem/Idioma) */}
+                                {hasTechnicalInfo && (
+                                    <div className="mt-3.5 rounded-xl bg-gray-50/80 p-3 ring-1 ring-gray-200/70 dark:bg-gray-800/40 dark:ring-gray-700/60">
+                                        <h4 className="text-[10px] font-bold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+                                            Ficha Técnica
+                                        </h4>
+                                        <dl className="mt-2 space-y-1.5 text-xs">
+                                            {directors.length > 0 && (
+                                                <div className="flex items-start gap-2">
+                                                    <dt className="inline-flex w-20 shrink-0 items-center gap-1 font-medium text-gray-500 dark:text-gray-400">
+                                                        <Clapperboard
+                                                            size={12}
+                                                            className="shrink-0 text-indigo-500 dark:text-indigo-400"
+                                                        />
+                                                        {isTv ? "Criação" : "Direção"}
+                                                    </dt>
+                                                    <dd className="min-w-0 flex-1 font-medium text-gray-800 dark:text-gray-200">
+                                                        {directors.join(", ")}
+                                                    </dd>
+                                                </div>
+                                            )}
+                                            {castList.length > 0 && (
+                                                <div className="flex items-start gap-2">
+                                                    <dt className="inline-flex w-20 shrink-0 items-center gap-1 font-medium text-gray-500 dark:text-gray-400">
+                                                        <Users
+                                                            size={12}
+                                                            className="shrink-0 text-indigo-500 dark:text-indigo-400"
+                                                        />
+                                                        Elenco
+                                                    </dt>
+                                                    <dd className="min-w-0 flex-1 text-gray-700 dark:text-gray-300">
+                                                        {castList.slice(0, 5).join(", ")}
+                                                    </dd>
+                                                </div>
+                                            )}
+                                            {(originCountries.length > 0 || originalLanguage) && (
+                                                <div className="flex items-start gap-2">
+                                                    <dt className="inline-flex w-20 shrink-0 items-center gap-1 font-medium text-gray-500 dark:text-gray-400">
+                                                        <Globe
+                                                            size={12}
+                                                            className="shrink-0 text-indigo-500 dark:text-indigo-400"
+                                                        />
+                                                        Origem
+                                                    </dt>
+                                                    <dd className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-gray-700 dark:text-gray-300">
+                                                        {originCountries.map((code) => {
+                                                            const info = getCountryInfo(code);
+                                                            return (
+                                                                <span
+                                                                    key={code}
+                                                                    className="inline-flex items-center gap-1.5 rounded-md bg-white px-2 py-0.5 text-[11px] font-medium text-gray-700 ring-1 ring-gray-200/80 dark:bg-gray-900/60 dark:text-gray-200 dark:ring-gray-700/70"
+                                                                >
+                                                                    <CountryFlag
+                                                                        code={info.code}
+                                                                        size="sm"
+                                                                    />
+                                                                    <span>{info.name}</span>
+                                                                </span>
+                                                            );
+                                                        })}
+                                                        {originalLanguage && (
+                                                            <span className="inline-flex items-center gap-1 text-[11px] text-gray-500 dark:text-gray-400">
+                                                                {originCountries.length > 0 && (
+                                                                    <span aria-hidden="true">·</span>
+                                                                )}
+                                                                <span>
+                                                                    Idioma:{" "}
+                                                                    {getLanguageName(
+                                                                        originalLanguage
+                                                                    )}
+                                                                </span>
+                                                            </span>
+                                                        )}
+                                                    </dd>
+                                                </div>
+                                            )}
+                                        </dl>
                                     </div>
                                 )}
 

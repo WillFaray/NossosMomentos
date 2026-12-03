@@ -53,6 +53,10 @@ model MovieReview {
     runtime           Int?     // Total minutes (movie = runtime; series = eps * runtimePerEpisode)
     releaseDate       String?
     overview          String?
+    directors         String?  // JSON array ["Hirokazu Kore-eda", ...]
+    cast              String?  // JSON array ["Sakura Ando", ...] (top 5)
+    originCountries   String?  // JSON array de códigos ISO-3166-1 alpha-2 ["JP", "US"]
+    originalLanguage  String?  // Código ISO-639-1, ex: "ja", "en", "pt"
     recommendedById   String
     recommendedBy     User     @relation("RecommendedReviews", fields: [recommendedById], references: [id])
     mediaType         String   @default("movie") // "movie" | "tv"

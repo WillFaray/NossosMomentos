@@ -38,6 +38,10 @@ export interface Movie {
     genres: string[];
     overview?: string;
     runtime?: number;
+    directors?: string[];
+    cast?: string[];
+    originCountries?: string[];
+    originalLanguage?: string | null;
     addedBy?: string;
     votedByIds?: string[];
     watchProviders?: WatchProvider[];
@@ -80,6 +84,10 @@ export interface Review {
     runtime?: number;
     overview?: string;
     releaseDate?: string;
+    directors?: string[];
+    cast?: string[];
+    originCountries?: string[];
+    originalLanguage?: string | null;
     // Extended TV / Series fields
     mediaType?: MediaType | string;
     seasonNumber?: number | null;
@@ -129,6 +137,10 @@ export interface DbMovieReview {
     runtime?: number | null;
     releaseDate?: string | null;
     overview?: string | null;
+    directors?: string[];
+    cast?: string[];
+    originCountries?: string[];
+    originalLanguage?: string | null;
     mediaType?: MediaType | string;
     seasonNumber?: number | null;
     seasonName?: string | null;
@@ -267,6 +279,10 @@ export interface MovieReviewInput {
     runtime?: number;
     releaseDate?: string;
     overview?: string;
+    directors?: string[];
+    cast?: string[];
+    originCountries?: string[];
+    originalLanguage?: string | null;
     removeFromWatchlist?: boolean;
     mediaType?: MediaType | string;
     seasonNumber?: number | null;
