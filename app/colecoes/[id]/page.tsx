@@ -3,12 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import {
     ArrowLeft,
+    ArrowUpDown,
     BookmarkPlus,
+    Calendar,
     Check,
     CheckCircle2,
+    Dices,
     Film,
+    GripVertical,
     Loader2,
     Pencil,
     Plus,
@@ -25,6 +30,11 @@ import { PosterImage } from "@/components/ui/PosterImage";
 import { ReviewDetailModal } from "@/components/history/ReviewDetailModal";
 import { CreateCollectionModal } from "@/components/collections/CreateCollectionModal";
 import { getCollectionTheme } from "@/components/collections/collection-theme";
+import { RouletteModal } from "@/components/watchlist/RouletteModal";
+import {
+    getCollectionRouletteCandidates,
+    sortCollectionItemsByReleaseYear
+} from "@/lib/runtime";
 import { buildHistoryEntries, getMediaKey, normalizeSearchText } from "@/lib/utils";
 import { cn } from "@/lib/cn";
 
@@ -44,7 +54,8 @@ export default function CollectionDetailPage() {
         updateCollection,
         deleteCollection,
         addCollectionItem,
-        removeCollectionItem
+        removeCollectionItem,
+        reorderCollectionItems
     } = useReviews();
 
     const collection = useMemo(
@@ -65,7 +76,14 @@ export default function CollectionDetailPage() {
     const [deleting, setDeleting] = useState(false);
     const [deleted, setDeleted] = useState(false);
     const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
+    const [reorderMode, setReorderMode] = useState(false);
+    const [reordering, setReordering] = useState(false);
+    const [draftOrderIds, setDraftOrderIds] = useState<string[] | null>(null);
+    const [draggingId, setDraggingId] = useState<string | null>(null);
+    const [rouletteOpen, setRouletteOpen] = useState(false);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const draftOrderRef = useRef<string[] | null>(null);
+    const lastSwapTimeRef = useRef<number>(0);
 
     const historyEntries = useMemo(
         () => buildHistoryEntries(reviews, movies, users),
@@ -83,10 +101,11 @@ export default function CollectionDetailPage() {
         return map;
     }, [historyEntries]);
 
-    const watchlistKeys = useMemo(
-        () => new Set(watchlist.map((m) => getMediaKey(m.id, m.mediaType))),
+    const watchlistByKey = useMemo(
+        () => new Map(watchlist.map((m) => [getMediaKey(m.id, m.mediaType), m])),
         [watchlist]
     );
+    const watchlistKeys = useMemo(() => new Set(watchlistByKey.keys()), [watchlistByKey]);
 
     const collectionItemKeys = useMemo(
         () => new Set((collection?.items ?? []).map((it) => getMediaKey(it.tmdbId, it.mediaType))),
@@ -148,6 +167,20 @@ export default function CollectionDetailPage() {
             .slice(0, 12);
     }, [movies, watchlist, collectionItemKeys, libraryQuery]);
 
+    const watchedMediaKeys = useMemo(
+        () => new Set(reviewByMediaKey.keys()),
+        [reviewByMediaKey]
+    );
+
+    const unwatchedRouletteMovies = useMemo(() => {
+        if (!collection) return [];
+        return getCollectionRouletteCandidates(
+            collection.items,
+            watchedMediaKeys,
+            watchlistByKey
+        );
+    }, [collection, watchedMediaKeys, watchlistByKey]);
+
     const selectedEntry = useMemo(
         () => (selectedReviewId ? historyEntries.find((e) => e.review.id === selectedReviewId) ?? null : null),
         [selectedReviewId, historyEntries]
@@ -167,7 +200,25 @@ export default function CollectionDetailPage() {
     const [user1, user2] = users;
     const { theme, Icon } = getCollectionTheme(collection.color, collection.icon);
 
-    const enrichedItems = collection.items.map((item) => {
+    const orderedCollectionItems = (() => {
+        if (!reorderMode || !draftOrderIds) return collection.items;
+        const byId = new Map(collection.items.map((it) => [it.id, it]));
+        const ordered: typeof collection.items = [];
+        const seen = new Set<string>();
+        for (const id of draftOrderIds) {
+            const found = byId.get(id);
+            if (found && !seen.has(id)) {
+                seen.add(id);
+                ordered.push(found);
+            }
+        }
+        for (const it of collection.items) {
+            if (!seen.has(it.id)) ordered.push(it);
+        }
+        return ordered;
+    })();
+
+    const enrichedItems = orderedCollectionItems.map((item) => {
         const key = getMediaKey(item.tmdbId, item.mediaType);
         const watchedEntry = reviewByMediaKey.get(key) ?? null;
         const avgRating = watchedEntry
@@ -217,6 +268,73 @@ export default function CollectionDetailPage() {
         }
     };
 
+    const commitDraftOrder = async (explicitOrder?: string[]) => {
+        const nextOrder = explicitOrder ?? draftOrderRef.current;
+        if (!nextOrder || nextOrder.length === 0) return;
+
+        const currentOrder = collection.items.map((it) => it.id);
+        const changed =
+            nextOrder.length === currentOrder.length &&
+            nextOrder.some((id, idx) => id !== currentOrder[idx]);
+        if (!changed) return;
+
+        setReordering(true);
+        try {
+            await reorderCollectionItems(collection.id, nextOrder);
+        } finally {
+            setReordering(false);
+        }
+    };
+
+    const swapItemInDraft = (sourceId: string, targetId: string) => {
+        if (sourceId === targetId) return;
+        const now = Date.now();
+        if (now - lastSwapTimeRef.current < 160) return;
+
+        const current = draftOrderRef.current ?? collection.items.map((it) => it.id);
+        const fromIdx = current.indexOf(sourceId);
+        const toIdx = current.indexOf(targetId);
+        if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+
+        const next = [...current];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(toIdx, 0, moved);
+        lastSwapTimeRef.current = now;
+        draftOrderRef.current = next;
+        setDraftOrderIds(next);
+    };
+
+    const handleKeyboardMoveItem = async (itemId: string, direction: -1 | 1) => {
+        if (reordering) return;
+        const current = draftOrderRef.current ?? collection.items.map((it) => it.id);
+        const fromIdx = current.indexOf(itemId);
+        const targetIdx = fromIdx + direction;
+        if (fromIdx === -1 || targetIdx < 0 || targetIdx >= current.length) return;
+
+        const next = [...current];
+        const [moved] = next.splice(fromIdx, 1);
+        next.splice(targetIdx, 0, moved);
+        draftOrderRef.current = next;
+        setDraftOrderIds(next);
+        await commitDraftOrder(next);
+    };
+
+    const handleSortByYear = async () => {
+        if (reordering || collection.items.length < 2) return;
+        const sorted = sortCollectionItemsByReleaseYear(collection.items);
+        const orderedIds = sorted.map((it) => it.id);
+        draftOrderRef.current = orderedIds;
+        if (reorderMode) {
+            setDraftOrderIds(orderedIds);
+        }
+        setReordering(true);
+        try {
+            await reorderCollectionItems(collection.id, orderedIds);
+        } finally {
+            setReordering(false);
+        }
+    };
+
     const handleDeleteCollection = async () => {
         if (deleting) return;
         setDeleting(true);
@@ -243,8 +361,8 @@ export default function CollectionDetailPage() {
 
             {/* Cabeçalho da Coleção + Progresso */}
             <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800">
-                <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
-                    <div className="flex items-start gap-4">
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="flex min-w-0 flex-1 items-center gap-4">
                         <span
                             className={cn(
                                 "flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl",
@@ -253,33 +371,36 @@ export default function CollectionDetailPage() {
                         >
                             <Icon size={24} />
                         </span>
-                        <div className="min-w-0">
-                            <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
-                                {collection.name}
-                            </h1>
-                            {collection.description && (
-                                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                                    {collection.description}
-                                </p>
-                            )}
-                        </div>
+                        <h1 className="min-w-0 flex-1 text-2xl font-bold tracking-tight text-gray-900 dark:text-white">
+                            {collection.name}
+                        </h1>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                        {unwatchedRouletteMovies.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => setRouletteOpen(true)}
+                                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm shadow-indigo-500/20 transition-all hover:from-indigo-500 hover:to-purple-500"
+                            >
+                                <Dices size={14} />
+                                Sortear próximo
+                            </button>
+                        )}
                         <button
                             type="button"
                             onClick={() => setEditOpen(true)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                            className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gray-100 px-3 py-2 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
                         >
                             <Pencil size={13} />
                             Editar
                         </button>
                         {confirmDelete ? (
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex shrink-0 items-center gap-1.5">
                                 <button
                                     type="button"
                                     onClick={() => setConfirmDelete(false)}
-                                    className="rounded-xl bg-gray-100 px-3 py-2 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                                    className="whitespace-nowrap rounded-xl bg-gray-100 px-3 py-2 text-xs font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                                 >
                                     Cancelar
                                 </button>
@@ -287,7 +408,7 @@ export default function CollectionDetailPage() {
                                     type="button"
                                     onClick={handleDeleteCollection}
                                     disabled={deleting}
-                                    className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-60"
+                                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-60"
                                 >
                                     {deleting && <Loader2 size={12} className="animate-spin" />}
                                     Confirmar exclusão
@@ -297,7 +418,7 @@ export default function CollectionDetailPage() {
                             <button
                                 type="button"
                                 onClick={() => setConfirmDelete(true)}
-                                className="inline-flex items-center gap-1.5 rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+                                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-red-50 px-3 py-2 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
                             >
                                 <Trash2 size={13} />
                                 Excluir
@@ -305,6 +426,12 @@ export default function CollectionDetailPage() {
                         )}
                     </div>
                 </div>
+
+                {collection.description && (
+                    <p className="mt-3.5 text-sm leading-relaxed text-gray-500 dark:text-gray-400">
+                        {collection.description}
+                    </p>
+                )}
 
                 {/* Progresso e KPIs */}
                 <div className="mt-5 grid grid-cols-3 gap-3">
@@ -605,7 +732,15 @@ export default function CollectionDetailPage() {
                             <button
                                 key={opt.id}
                                 type="button"
-                                onClick={() => setStatusFilter(opt.id)}
+                                onClick={() => {
+                                    setStatusFilter(opt.id);
+                                    if (opt.id !== "all" && reorderMode) {
+                                        setReorderMode(false);
+                                        setDraftOrderIds(null);
+                                        draftOrderRef.current = null;
+                                        setDraggingId(null);
+                                    }
+                                }}
                                 className={cn(
                                     "rounded-lg px-3 py-1.5 text-xs font-semibold transition-all",
                                     statusFilter === opt.id
@@ -617,128 +752,302 @@ export default function CollectionDetailPage() {
                             </button>
                         ))}
                     </div>
+
+                    {totalCount > 1 && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                type="button"
+                                disabled={reordering}
+                                onClick={handleSortByYear}
+                                title="Ordenar os títulos do lançamento mais antigo para o mais recente"
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-xs font-semibold text-gray-700 shadow-sm ring-1 ring-gray-200 transition-colors hover:bg-gray-50 disabled:opacity-60 dark:bg-card-dark dark:text-gray-200 dark:ring-gray-700 dark:hover:bg-gray-800"
+                            >
+                                {reordering ? (
+                                    <Loader2 size={13} className="animate-spin text-indigo-500" />
+                                ) : (
+                                    <Calendar size={13} className="text-indigo-500 dark:text-indigo-400" />
+                                )}
+                                Ordenar por ano
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (!reorderMode) {
+                                        setStatusFilter("all");
+                                        const initial = collection.items.map((it) => it.id);
+                                        draftOrderRef.current = initial;
+                                        setDraftOrderIds(initial);
+                                        setReorderMode(true);
+                                    } else {
+                                        setReorderMode(false);
+                                        setDraftOrderIds(null);
+                                        draftOrderRef.current = null;
+                                        setDraggingId(null);
+                                    }
+                                }}
+                                aria-pressed={reorderMode}
+                                className={cn(
+                                    "inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors",
+                                    reorderMode
+                                        ? "bg-indigo-600 text-white shadow-sm hover:bg-indigo-500"
+                                        : "bg-white text-gray-700 shadow-sm ring-1 ring-gray-200 hover:bg-gray-50 dark:bg-card-dark dark:text-gray-200 dark:ring-gray-700 dark:hover:bg-gray-800"
+                                )}
+                            >
+                                <ArrowUpDown size={13} />
+                                {reorderMode ? "Concluir ordem" : "Reordenar"}
+                            </button>
+                        </div>
+                    )}
                 </div>
+
+                {reorderMode && totalCount > 1 && (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50/80 px-3.5 py-2 text-xs text-indigo-700 ring-1 ring-indigo-200/70 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-500/25">
+                        <span className="inline-flex items-center gap-1.5 font-medium">
+                            <GripVertical size={14} className="shrink-0" />
+                            Arraste e solte os cards na posição desejada (ou use as setas ← → no teclado). A ordem é salva automaticamente.
+                        </span>
+                        {reordering && (
+                            <span className="inline-flex items-center gap-1 font-semibold">
+                                <Loader2 size={12} className="animate-spin" />
+                                Salvando...
+                            </span>
+                        )}
+                    </div>
+                )}
 
                 {visibleItems.length > 0 ? (
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-5 lg:grid-cols-5">
-                        {visibleItems.map(({ item, key, watchedEntry, avgRating, inWatchlist }) => {
+                        {visibleItems.map(({ item, key, watchedEntry, avgRating, inWatchlist }, idx) => {
                             const isTv = item.mediaType === "tv";
+                            const isDragging = draggingId === item.id;
                             return (
-                                <article
+                                <motion.div
                                     key={key}
-                                    className="group flex flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-gray-200 transition-all hover:shadow-md dark:bg-card-dark dark:ring-gray-800"
+                                    layout="position"
+                                    transition={{ type: "spring", stiffness: 450, damping: 34 }}
+                                    className="flex"
                                 >
-                                    <div
-                                        onClick={() => watchedEntry && setSelectedReviewId(watchedEntry.review.id)}
+                                    <article
+                                        data-reorder-id={item.id}
+                                        draggable={reorderMode}
+                                        tabIndex={reorderMode ? 0 : undefined}
+                                        aria-label={
+                                            reorderMode
+                                                ? `${item.title}, posição ${idx + 1} de ${totalCount}. Arraste ou use as setas para reordenar.`
+                                                : undefined
+                                        }
+                                        onDragStart={(e) => {
+                                            if (!reorderMode) return;
+                                            setDraggingId(item.id);
+                                            if (!draftOrderRef.current) {
+                                                const initial = collection.items.map((it) => it.id);
+                                                draftOrderRef.current = initial;
+                                                setDraftOrderIds(initial);
+                                            }
+                                            e.dataTransfer.effectAllowed = "move";
+                                            e.dataTransfer.setData("text/plain", item.id);
+                                        }}
+                                        onDragOver={(e) => {
+                                            if (!reorderMode || !draggingId) return;
+                                            e.preventDefault();
+                                            e.dataTransfer.dropEffect = "move";
+                                            swapItemInDraft(draggingId, item.id);
+                                        }}
+                                        onDrop={(e) => {
+                                            if (!reorderMode) return;
+                                            e.preventDefault();
+                                        }}
+                                        onDragEnd={() => {
+                                            if (!reorderMode) return;
+                                            setDraggingId(null);
+                                            void commitDraftOrder();
+                                        }}
+                                        onTouchStart={() => {
+                                            if (!reorderMode) return;
+                                            setDraggingId(item.id);
+                                            if (!draftOrderRef.current) {
+                                                const initial = collection.items.map((it) => it.id);
+                                                draftOrderRef.current = initial;
+                                                setDraftOrderIds(initial);
+                                            }
+                                        }}
+                                        onTouchMove={(e) => {
+                                            if (!reorderMode || !draggingId) return;
+                                            const touch = e.touches[0];
+                                            if (!touch) return;
+                                            const el = document
+                                                .elementFromPoint(touch.clientX, touch.clientY)
+                                                ?.closest<HTMLElement>("[data-reorder-id]");
+                                            const targetId = el?.dataset.reorderId;
+                                            if (targetId) {
+                                                swapItemInDraft(draggingId, targetId);
+                                            }
+                                        }}
+                                        onTouchEnd={() => {
+                                            if (!reorderMode || !draggingId) return;
+                                            setDraggingId(null);
+                                            void commitDraftOrder();
+                                        }}
+                                        onTouchCancel={() => {
+                                            if (!reorderMode) return;
+                                            setDraggingId(null);
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (!reorderMode) return;
+                                            if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
+                                                e.preventDefault();
+                                                void handleKeyboardMoveItem(item.id, -1);
+                                            } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
+                                                e.preventDefault();
+                                                void handleKeyboardMoveItem(item.id, 1);
+                                            }
+                                        }}
                                         className={cn(
-                                            "relative aspect-[2/3] overflow-hidden bg-gray-100 dark:bg-gray-800",
-                                            watchedEntry ? "cursor-pointer" : ""
+                                            "group flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-sm ring-1 transition-all dark:bg-card-dark",
+                                            reorderMode
+                                                ? isDragging
+                                                    ? "scale-[0.97] cursor-grabbing opacity-45 ring-2 ring-indigo-500 touch-none select-none"
+                                                    : "cursor-grab ring-indigo-300/80 hover:shadow-md hover:ring-indigo-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 touch-none select-none dark:ring-indigo-500/40 dark:hover:ring-indigo-400"
+                                                : "ring-gray-200 hover:shadow-md dark:ring-gray-800"
                                         )}
                                     >
-                                        <PosterImage
-                                            posterPath={item.posterPath}
-                                            alt={item.title}
-                                            sizes="(max-width: 640px) 45vw, 190px"
-                                            quality="w342"
-                                            isTv={isTv}
+                                        <div
+                                            onClick={() =>
+                                                !reorderMode &&
+                                                watchedEntry &&
+                                                setSelectedReviewId(watchedEntry.review.id)
+                                            }
                                             className={cn(
-                                                "transition-transform duration-300 group-hover:scale-105",
-                                                !watchedEntry && "opacity-80 grayscale-[20%]"
+                                                "relative aspect-[2/3] overflow-hidden bg-gray-100 dark:bg-gray-800",
+                                                reorderMode
+                                                    ? "pointer-events-none"
+                                                    : watchedEntry
+                                                    ? "cursor-pointer"
+                                                    : ""
                                             )}
-                                        />
-
-                                        {/* Status badge */}
-                                        {watchedEntry ? (
-                                            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
-                                                <Check size={10} />
-                                                {avgRating?.toFixed(1)}★
-                                            </span>
-                                        ) : (
-                                            <span className="absolute left-2 top-2 inline-flex items-center rounded-full bg-gray-900/75 px-2 py-0.5 text-[10px] font-semibold text-gray-200 backdrop-blur-sm">
-                                                Falta ver
-                                            </span>
-                                        )}
-
-                                        {/* Remover da coleção */}
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                removeCollectionItem(
-                                                    collection.id,
-                                                    item.tmdbId,
-                                                    isTv ? "tv" : "movie"
-                                                );
-                                            }}
-                                            aria-label={`Remover ${item.title} da coleção`}
-                                            title="Remover da coleção"
-                                            className="card-hover-action absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-red-600"
                                         >
-                                            <Trash2 size={13} />
-                                        </button>
-                                    </div>
+                                            <PosterImage
+                                                posterPath={item.posterPath}
+                                                alt={item.title}
+                                                sizes="(max-width: 640px) 45vw, 190px"
+                                                quality="w342"
+                                                isTv={isTv}
+                                                className={cn(
+                                                    "transition-transform duration-300",
+                                                    !reorderMode && "group-hover:scale-105",
+                                                    !watchedEntry && "opacity-80 grayscale-[20%]"
+                                                )}
+                                            />
 
-                                    <div className="flex flex-1 flex-col p-3">
-                                        <h3
-                                            className="line-clamp-2 text-xs font-semibold leading-snug text-gray-900 dark:text-white"
-                                            title={item.title}
-                                        >
-                                            {item.title}
-                                        </h3>
-                                        {item.releaseDate && (
-                                            <span className="mt-0.5 text-[11px] text-gray-400">
-                                                {item.releaseDate.slice(0, 4)}
-                                            </span>
-                                        )}
+                                            {/* Status badge ou número de ordem */}
+                                            {reorderMode ? (
+                                                <>
+                                                    <span className="absolute left-2 top-2 inline-flex items-center rounded-full bg-indigo-600/95 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm tabular-nums">
+                                                        #{idx + 1}
+                                                    </span>
+                                                    <span className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-gray-950/70 text-white shadow-sm backdrop-blur-sm">
+                                                        <GripVertical size={14} />
+                                                    </span>
+                                                </>
+                                            ) : watchedEntry ? (
+                                                <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-full bg-emerald-600/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+                                                    <Check size={10} />
+                                                    {avgRating?.toFixed(1)}★
+                                                </span>
+                                            ) : (
+                                                <span className="absolute left-2 top-2 inline-flex items-center rounded-full bg-gray-900/75 px-2 py-0.5 text-[10px] font-semibold text-gray-200 backdrop-blur-sm">
+                                                    Falta ver
+                                                </span>
+                                            )}
 
-                                        <div className="mt-auto pt-2.5">
-                                            {watchedEntry ? (
+                                            {/* Remover da coleção */}
+                                            {!reorderMode && (
                                                 <button
                                                     type="button"
-                                                    onClick={() => setSelectedReviewId(watchedEntry.review.id)}
-                                                    className="w-full rounded-lg bg-emerald-50 py-1.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        removeCollectionItem(
+                                                            collection.id,
+                                                            item.tmdbId,
+                                                            isTv ? "tv" : "movie"
+                                                        );
+                                                    }}
+                                                    aria-label={`Remover ${item.title} da coleção`}
+                                                    title="Remover da coleção"
+                                                    className="card-hover-action absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white backdrop-blur-sm hover:bg-red-600"
                                                 >
-                                                    Ver avaliação
+                                                    <Trash2 size={13} />
                                                 </button>
-                                            ) : (
-                                                <div className="flex items-center gap-1">
-                                                    <Link
-                                                        href={
-                                                            isTv
-                                                                ? `/adicionar?tmdbId=${item.tmdbId}&mediaType=tv`
-                                                                : `/adicionar?tmdbId=${item.tmdbId}`
-                                                        }
-                                                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-indigo-50 py-1.5 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
-                                                    >
-                                                        <PlusCircle size={12} />
-                                                        Registrar
-                                                    </Link>
-                                                    {!inWatchlist && (
-                                                        <button
-                                                            type="button"
-                                                            onClick={() =>
-                                                                addToWatchlist({
-                                                                    id: item.tmdbId,
-                                                                    title: item.title,
-                                                                    poster_path: item.posterPath,
-                                                                    release_date: item.releaseDate ?? "",
-                                                                    genres: item.genres,
-                                                                    runtime: item.runtime ?? undefined,
-                                                                    mediaType: isTv ? "tv" : "movie"
-                                                                })
-                                                            }
-                                                            title="Adicionar à Lista de Interesse"
-                                                            aria-label={`Adicionar ${item.title} à Lista de Interesse`}
-                                                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600 transition-colors hover:bg-indigo-50 hover:text-indigo-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-indigo-500/15 dark:hover:text-indigo-300"
-                                                        >
-                                                            <BookmarkPlus size={13} />
-                                                        </button>
-                                                    )}
-                                                </div>
                                             )}
                                         </div>
-                                    </div>
-                                </article>
+
+                                        <div className="flex flex-1 flex-col p-3">
+                                            <h3
+                                                className="line-clamp-2 text-xs font-semibold leading-snug text-gray-900 dark:text-white"
+                                                title={item.title}
+                                            >
+                                                {item.title}
+                                            </h3>
+                                            {item.releaseDate && (
+                                                <span className="mt-0.5 text-[11px] text-gray-400">
+                                                    {item.releaseDate.slice(0, 4)}
+                                                </span>
+                                            )}
+
+                                            <div className="mt-auto pt-2.5">
+                                                {reorderMode ? (
+                                                    <div className="flex items-center justify-center gap-1 rounded-lg bg-indigo-50/90 py-1.5 text-[11px] font-medium text-indigo-600 dark:bg-indigo-500/15 dark:text-indigo-300">
+                                                        <GripVertical size={12} />
+                                                        Arraste para mover
+                                                    </div>
+                                                ) : watchedEntry ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedReviewId(watchedEntry.review.id)}
+                                                        className="w-full rounded-lg bg-emerald-50 py-1.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-100 dark:bg-emerald-500/10 dark:text-emerald-300 dark:hover:bg-emerald-500/20"
+                                                    >
+                                                        Ver avaliação
+                                                    </button>
+                                                ) : (
+                                                    <div className="flex items-center gap-1">
+                                                        <Link
+                                                            href={
+                                                                isTv
+                                                                    ? `/adicionar?tmdbId=${item.tmdbId}&mediaType=tv`
+                                                                    : `/adicionar?tmdbId=${item.tmdbId}`
+                                                            }
+                                                            className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-indigo-50 py-1.5 text-[11px] font-semibold text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300"
+                                                        >
+                                                            <PlusCircle size={12} />
+                                                            Registrar
+                                                        </Link>
+                                                        {!inWatchlist && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() =>
+                                                                    addToWatchlist({
+                                                                        id: item.tmdbId,
+                                                                        title: item.title,
+                                                                        poster_path: item.posterPath,
+                                                                        release_date: item.releaseDate ?? "",
+                                                                        genres: item.genres,
+                                                                        runtime: item.runtime ?? undefined,
+                                                                        mediaType: isTv ? "tv" : "movie"
+                                                                    })
+                                                                }
+                                                                title="Adicionar à Lista de Interesse"
+                                                                aria-label={`Adicionar ${item.title} à Lista de Interesse`}
+                                                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-600 transition-colors hover:bg-indigo-50 hover:text-indigo-600 dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-indigo-500/15 dark:hover:text-indigo-300"
+                                                            >
+                                                                <BookmarkPlus size={13} />
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </article>
+                                </motion.div>
                             );
                         })}
                     </div>
@@ -768,6 +1077,21 @@ export default function CollectionDetailPage() {
                 users={users}
                 onEdit={updateEntry}
                 onDelete={deleteEntry}
+            />
+
+            <RouletteModal
+                open={rouletteOpen}
+                onClose={() => setRouletteOpen(false)}
+                movies={unwatchedRouletteMovies}
+                users={users}
+                title={`Roleta · ${collection.name}`}
+                subtitle={
+                    unwatchedRouletteMovies.length === 1
+                        ? "Resta 1 título ainda não assistido nesta coleção"
+                        : `Sorteie entre os ${unwatchedRouletteMovies.length} títulos que faltam nesta coleção`
+                }
+                emptyMessage="Vocês já assistiram todos os títulos desta coleção!"
+                sourceContext="collection"
             />
         </div>
     );

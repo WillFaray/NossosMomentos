@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
     BookmarkCheck,
+    CalendarDays,
     CheckCircle2,
     Clock,
     Film,
@@ -16,7 +17,13 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import type { MediaType, Movie, TvSeason } from "@/types";
-import { formatDate, getMediaKey, getPosterUrl, getTodayDateString } from "@/lib/utils";
+import {
+    formatDate,
+    getMediaKey,
+    getPosterUrl,
+    getTodayDateString,
+    isValidIsoDateString
+} from "@/lib/utils";
 import { getCountryInfo } from "@/lib/countries";
 import { formatDuration, parseRuntimeInput } from "@/lib/runtime";
 import { ABANDON_REASONS, PLATFORM_OPTIONS } from "@/lib/constants";
@@ -45,6 +52,8 @@ export function AddEntryForm() {
     const urlMode = searchParams.get("mode");
     const urlFrom = searchParams.get("from");
     const urlRecommendedBy = searchParams.get("recommendedBy");
+    const urlDateParam = searchParams.get("date");
+    const validUrlDate = isValidIsoDateString(urlDateParam) ? urlDateParam : null;
     const urlSeasonParam = searchParams.get("season");
     const urlSeasonNum = useMemo(() => {
         if (!urlSeasonParam) return null;
@@ -68,7 +77,9 @@ export function AddEntryForm() {
     const [loadingTvDetails, setLoadingTvDetails] = useState(false);
 
     // Campos de Filme / Comuns
-    const [dateWatched, setDateWatched] = useState(getTodayDateString);
+    const [dateWatched, setDateWatched] = useState(
+        () => validUrlDate ?? getTodayDateString()
+    );
     const [ratingUser1, setRatingUser1] = useState(0);
     const [ratingUser2, setRatingUser2] = useState(0);
     const [splitReview, setSplitReview] = useState(false);
@@ -97,7 +108,7 @@ export function AddEntryForm() {
     const [currentEpisodeInProgress, setCurrentEpisodeInProgress] = useState<number>(0);
     const [runtimePerEpisode, setRuntimePerEpisode] = useState<string>("45");
     const [watchedDates, setWatchedDates] = useState<string[]>(() => [
-        getTodayDateString()
+        validUrlDate ?? getTodayDateString()
     ]);
     const [abandonReasonChip, setAbandonReasonChip] = useState<string>(ABANDON_REASONS[0]);
     const [customAbandonReason, setCustomAbandonReason] = useState("");
@@ -110,6 +121,13 @@ export function AddEntryForm() {
             setRecommendedBy(users[0].id);
         }
     }, [recommendedBy, users]);
+
+    useEffect(() => {
+        if (validUrlDate) {
+            setDateWatched(validUrlDate);
+            setWatchedDates([validUrlDate]);
+        }
+    }, [validUrlDate]);
 
     const isTv =
         mediaType === "tv" || selectedMovie?.mediaType === "tv";
@@ -699,6 +717,29 @@ export function AddEntryForm() {
 
     return (
         <div className="rounded-2xl bg-white p-6 shadow-sm ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800 sm:p-8">
+            {/* Banner sutil quando a data veio pré-preenchida pelo Calendário */}
+            {validUrlDate && dateWatched === validUrlDate && (
+                <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-indigo-50/80 px-3.5 py-2 text-xs text-indigo-700 ring-1 ring-indigo-200/70 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-500/25">
+                    <span className="inline-flex items-center gap-1.5 font-medium">
+                        <CalendarDays size={14} className="shrink-0" />
+                        Registrando para o dia{" "}
+                        <strong className="font-semibold">{formatDate(validUrlDate)}</strong>
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            const today = getTodayDateString();
+                            setDateWatched(today);
+                            setWatchedDates([today]);
+                            router.replace("/adicionar");
+                        }}
+                        className="font-semibold underline-offset-2 hover:underline"
+                    >
+                        Usar hoje
+                    </button>
+                </div>
+            )}
+
             {/* Abas Filme vs Série de TV */}
             <div className="mb-6 flex items-center gap-2 rounded-xl bg-gray-100 p-1 dark:bg-gray-800/80">
                 <button

@@ -1,3 +1,6 @@
+import { getMediaKey } from "./utils";
+import type { Movie } from "@/types";
+
 export interface DurationEntryInput {
     movie?: {
         runtime?: number | null;
@@ -247,6 +250,79 @@ export function getRouletteCandidates<
     }
 
     return pool;
+}
+
+/**
+ * Ordena itens de uma coleção cronologicamente por data/ano de lançamento (mais antigo primeiro).
+ * Itens sem data de lançamento vão para o final preservando ordem alfabética de desempate.
+ */
+export function sortCollectionItemsByReleaseYear<
+    T extends { id: string; releaseDate?: string | null; title: string }
+>(items: T[]): T[] {
+    const extractSortKey = (raw?: string | null): string | null => {
+        if (!raw) return null;
+        const trimmed = raw.trim();
+        if (!/^\d{4}/.test(trimmed)) return null;
+        // Normaliza "YYYY" -> "YYYY-01-01" para comparação lexicográfica consistente com "YYYY-MM-DD"
+        return trimmed.length === 4 ? `${trimmed}-01-01` : trimmed.slice(0, 10);
+    };
+
+    return [...items].sort((a, b) => {
+        const keyA = extractSortKey(a.releaseDate);
+        const keyB = extractSortKey(b.releaseDate);
+        if (keyA && keyB) {
+            const cmp = keyA.localeCompare(keyB);
+            if (cmp !== 0) return cmp;
+        } else if (keyA) {
+            return -1;
+        } else if (keyB) {
+            return 1;
+        }
+        return a.title.localeCompare(b.title, "pt-BR");
+    });
+}
+
+/**
+ * Retorna os títulos ainda NÃO assistidos de uma coleção convertidos para `Movie`,
+ * prontos para alimentar o `RouletteModal` ("Sortear próximo").
+ */
+export function getCollectionRouletteCandidates<
+    T extends {
+        tmdbId: string;
+        mediaType?: string | null;
+        title: string;
+        posterPath: string;
+        releaseDate?: string | null;
+        genres: string[];
+        runtime?: number | null;
+    }
+>(
+    items: T[],
+    watchedMediaKeys: Set<string>,
+    watchlistByKey?: Map<string, Movie>
+): Movie[] {
+    const candidates: Movie[] = [];
+    for (const item of items) {
+        const mType = item.mediaType === "tv" ? "tv" : "movie";
+        const key = getMediaKey(item.tmdbId, mType);
+        if (watchedMediaKeys.has(key)) continue;
+
+        const fromWatchlist = watchlistByKey?.get(key);
+        candidates.push({
+            id: item.tmdbId,
+            title: item.title,
+            poster_path: item.posterPath || fromWatchlist?.poster_path || "",
+            release_date: item.releaseDate ?? fromWatchlist?.release_date ?? "",
+            genres: item.genres.length > 0 ? item.genres : (fromWatchlist?.genres ?? []),
+            runtime: item.runtime ?? fromWatchlist?.runtime,
+            overview: fromWatchlist?.overview,
+            mediaType: mType,
+            addedBy: fromWatchlist?.addedBy,
+            votedByIds: fromWatchlist?.votedByIds,
+            watchProviders: fromWatchlist?.watchProviders
+        });
+    }
+    return candidates;
 }
 
 export function spinRoulette<T>(candidates: T[]): T {

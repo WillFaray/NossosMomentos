@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, RotateCcw, Tv } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, RotateCcw, Tv } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import type { CalendarSessionItem, HistoryEntry, User } from "@/types";
-import { formatDate, getPosterUrl } from "@/lib/utils";
+import { buildAddEntryUrl, formatDate, getPosterUrl } from "@/lib/utils";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { ReviewDetailModal } from "./ReviewDetailModal";
@@ -34,6 +35,7 @@ type CalendarCellItem =
 
 interface DayEntry {
     date: Date;
+    dateKey: string;
     items: CalendarCellItem[];
 }
 
@@ -254,6 +256,7 @@ export function HistoryCalendarView({
             const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
             result.push({
                 date,
+                dateKey: key,
                 items: itemsByDate.get(key) ?? []
             });
         }
@@ -384,14 +387,14 @@ export function HistoryCalendarView({
 
                 {/* Grid de dias */}
                 <div className="grid grid-cols-7">
-                    {days.map(({ date, items: dayItems }, index) => {
+                    {days.map(({ date, dateKey, items: dayItems }, index) => {
                         const inCurrentMonth = isCurrentMonth(date);
                         const todayClass = isToday(date);
                         const hasItems = dayItems.length > 0;
 
                         return (
                             <div
-                                key={date.toISOString()}
+                                key={dateKey}
                                 className={
                                     index % 7 !== 6
                                         ? "border-r border-b border-gray-100 dark:border-gray-800"
@@ -399,7 +402,7 @@ export function HistoryCalendarView({
                                 }
                             >
                                 {hasItems ? (
-                                    <div className="relative aspect-[3/4] w-full bg-gray-100 dark:bg-gray-800">
+                                    <div className="group/day relative aspect-[3/4] w-full bg-gray-100 dark:bg-gray-800">
                                         {/* Posters do dia (até MAX_POSTERS_PER_DAY) */}
                                         <div className="flex h-full w-full">
                                             {dayItems
@@ -509,16 +512,26 @@ export function HistoryCalendarView({
                                             )}
                                         </div>
 
-                                        {/* Dia do mês */}
-                                        <span className="pointer-events-none absolute left-1 top-1 z-10 rounded-md bg-gray-900/70 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-                                            {date.getDate()}
-                                        </span>
+                                        {/* Dia do mês + atalho rápido para adicionar outra sessão neste dia */}
+                                        <div className="absolute left-1 top-1 z-20 flex items-center gap-1">
+                                            <span className="pointer-events-none rounded-md bg-gray-900/70 px-1.5 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
+                                                {date.getDate()}
+                                            </span>
+                                            <Link
+                                                href={buildAddEntryUrl({ date: dateKey })}
+                                                title={`Registrar sessão em ${formatDate(dateKey)}`}
+                                                aria-label={`Registrar filme ou série em ${formatDate(dateKey)}`}
+                                                className="flex h-5 w-5 items-center justify-center rounded-md bg-indigo-600/90 text-white opacity-0 shadow-sm backdrop-blur-sm transition-all hover:bg-indigo-500 focus-visible:opacity-100 group-hover/day:opacity-100"
+                                            >
+                                                <Plus size={11} />
+                                            </Link>
+                                        </div>
                                     </div>
                                 ) : (
                                     <div
-                                        className={`flex aspect-[3/4] w-full items-start justify-center pt-2 text-xs ${
+                                        className={`group/day relative flex aspect-[3/4] w-full flex-col items-center justify-between py-2 text-xs transition-colors ${
                                             inCurrentMonth
-                                                ? "text-gray-500 dark:text-gray-400"
+                                                ? "text-gray-500 hover:bg-indigo-50/40 dark:text-gray-400 dark:hover:bg-indigo-500/[0.06]"
                                                 : "text-gray-300 dark:text-gray-700"
                                         }`}
                                     >
@@ -531,6 +544,16 @@ export function HistoryCalendarView({
                                         >
                                             {inCurrentMonth ? date.getDate() : ""}
                                         </span>
+                                        {inCurrentMonth && (
+                                            <Link
+                                                href={buildAddEntryUrl({ date: dateKey })}
+                                                title={`Registrar sessão em ${formatDate(dateKey)}`}
+                                                aria-label={`Registrar filme ou série em ${formatDate(dateKey)}`}
+                                                className="mb-1 flex h-6 w-6 items-center justify-center rounded-full bg-indigo-50 text-indigo-600 opacity-0 ring-1 ring-indigo-200/80 transition-all hover:bg-indigo-600 hover:text-white focus-visible:opacity-100 group-hover/day:opacity-100 sm:h-7 sm:w-7 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/30 dark:hover:bg-indigo-500 dark:hover:text-white"
+                                            >
+                                                <Plus size={13} />
+                                            </Link>
+                                        )}
                                     </div>
                                 )}
                             </div>

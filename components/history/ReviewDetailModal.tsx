@@ -30,6 +30,7 @@ import { CountryFlag } from "@/components/ui/CountryFlag";
 import { Modal } from "@/components/ui/Modal";
 import { PosterImage } from "@/components/ui/PosterImage";
 import { StarRating } from "@/components/ui/StarRating";
+import { AddToCollectionPopover } from "@/components/collections/AddToCollectionPopover";
 import {
     StreamingBadges,
     TrailerButton,
@@ -282,11 +283,24 @@ export function ReviewDetailModal({
                                         <UserCheck size={13} className="text-gray-400" />
                                         Recomendado por {entry.recommender.name}
                                     </div>
-                                    <TrailerButton
-                                        trailer={trailer}
-                                        loading={loadingExtras}
-                                        onClick={() => setTrailerOpen(true)}
-                                    />
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                        <AddToCollectionPopover
+                                            item={{
+                                                tmdbId: entry.movie.id,
+                                                mediaType: isTv ? "tv" : "movie",
+                                                title: entry.movie.title,
+                                                posterPath: entry.movie.poster_path,
+                                                releaseDate: entry.movie.release_date || null,
+                                                genres: entry.movie.genres ?? [],
+                                                runtime: entry.movie.runtime ?? null
+                                            }}
+                                        />
+                                        <TrailerButton
+                                            trailer={trailer}
+                                            loading={loadingExtras}
+                                            onClick={() => setTrailerOpen(true)}
+                                        />
+                                    </div>
                                 </div>
 
                                 {/* Streamings disponíveis no Brasil (flatrate TMDB) */}

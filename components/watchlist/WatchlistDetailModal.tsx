@@ -7,6 +7,7 @@ import type { MediaType, Movie, User } from "@/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { Modal } from "@/components/ui/Modal";
 import { PosterImage } from "@/components/ui/PosterImage";
+import { AddToCollectionPopover } from "@/components/collections/AddToCollectionPopover";
 import {
     StreamingBadges,
     TrailerButton,
@@ -112,6 +113,20 @@ export function WatchlistDetailModal({
                             loading={loadingExtras}
                             onClick={() => setTrailerOpen(true)}
                             className="w-40 justify-center sm:w-full"
+                        />
+
+                        <AddToCollectionPopover
+                            align="left"
+                            className="w-40 justify-center sm:w-full"
+                            item={{
+                                tmdbId: movie.id,
+                                mediaType: isTv ? "tv" : "movie",
+                                title: movie.title,
+                                posterPath: movie.poster_path,
+                                releaseDate: movie.release_date || null,
+                                genres: movie.genres ?? [],
+                                runtime: movie.runtime ?? null
+                            }}
                         />
                     </div>
 

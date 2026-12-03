@@ -333,6 +333,13 @@ export async function removeCollectionItem(
     return (await getActions()).removeCollectionItem(collectionId, tmdbId, mediaType);
 }
 
+export async function reorderCollectionItems(
+    collectionId: string,
+    orderedItemIds: string[]
+) {
+    return (await getActions()).reorderCollectionItems(collectionId, orderedItemIds);
+}
+
 export async function getUsers(): Promise<DbUser[]> {
     return (await getActions()).getUsers();
 }
@@ -376,6 +383,8 @@ export {
     filterHistory,
     filterWatchlist,
     getRouletteCandidates,
+    getCollectionRouletteCandidates,
+    sortCollectionItemsByReleaseYear,
     spinRoulette,
     getProfilesStats,
     getProfileCardData,

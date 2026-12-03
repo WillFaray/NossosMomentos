@@ -1822,6 +1822,71 @@ export async function removeCollectionItem(
     revalidatePath(`/colecoes/${collectionId}`);
 }
 
+/** Reordena os itens de uma coleção persistindo o campo `position` no banco */
+export async function reorderCollectionItems(
+    collectionId: string,
+    orderedItemIds: string[]
+): Promise<DbCollectionWithItems> {
+    assert(isNonEmptyString(collectionId), "ID de coleção inválido.");
+    assert(Array.isArray(orderedItemIds), "Lista de ordenação inválida.");
+
+    const existing = await prisma.collection.findUnique({
+        where: { id: collectionId },
+        include: {
+            items: {
+                orderBy: [{ position: "asc" }, { createdAt: "asc" }]
+            }
+        }
+    });
+    assert(existing, "Coleção não encontrada.");
+
+    const validIdSet = new Set(existing.items.map((it) => it.id));
+    const seen = new Set<string>();
+    const finalOrder: string[] = [];
+
+    for (const rawId of orderedItemIds) {
+        if (typeof rawId !== "string") continue;
+        assert(validIdSet.has(rawId), "Um ou mais itens não pertencem a esta coleção.");
+        if (seen.has(rawId)) continue;
+        seen.add(rawId);
+        finalOrder.push(rawId);
+    }
+
+    // Garante que nenhum item existente fique sem posição caso não tenha sido enviado na lista
+    for (const item of existing.items) {
+        if (!seen.has(item.id)) {
+            finalOrder.push(item.id);
+        }
+    }
+
+    await prisma.$transaction([
+        ...finalOrder.map((itemId, index) =>
+            prisma.collectionItem.update({
+                where: { id: itemId },
+                data: { position: index }
+            })
+        ),
+        prisma.collection.update({
+            where: { id: collectionId },
+            data: { updatedAt: new Date() }
+        })
+    ]);
+
+    const updated = await prisma.collection.findUnique({
+        where: { id: collectionId },
+        include: {
+            items: {
+                orderBy: [{ position: "asc" }, { createdAt: "asc" }]
+            }
+        }
+    });
+    assert(updated, "Coleção não encontrada após reordenação.");
+
+    revalidatePath("/colecoes");
+    revalidatePath(`/colecoes/${collectionId}`);
+    return serializeCollection(updated);
+}
+
 /* ------------------------------------------------------------------ */
 /* Exportação / Importação / Backup                                    */
 /* ------------------------------------------------------------------ */

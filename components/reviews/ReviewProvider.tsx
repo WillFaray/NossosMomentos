@@ -38,6 +38,7 @@ import {
     enrichReviewsMetadata,
     removeCollectionItem,
     removeFromWatchlist,
+    reorderCollectionItems,
     syncWatchlistProviders,
     toggleWatchlistVote,
     updateCollection,
@@ -94,6 +95,7 @@ interface ReviewProviderValue {
     deleteCollection: (id: string) => Promise<void>;
     addCollectionItem: (collectionId: string, item: CollectionItemInput) => Promise<DbCollectionItem>;
     removeCollectionItem: (collectionId: string, tmdbId: string, mediaType?: MediaType) => Promise<void>;
+    reorderCollectionItems: (collectionId: string, orderedItemIds: string[]) => Promise<DbCollectionWithItems>;
     startSeriesProgress: (input: AddSeriesProgressInput) => Promise<DbSeriesProgress>;
     checkinSeries: (input: AddSeriesCheckinInput) => Promise<DbSeriesCheckin>;
     deleteCheckin: (checkinId: string) => Promise<void>;
@@ -909,6 +911,51 @@ export function ReviewProvider({
         [reportError, reportSuccess]
     );
 
+    const reorderCollectionItemsHandler = useCallback(
+        async (collectionId: string, orderedItemIds: string[]) => {
+            let previousItems: DbCollectionItem[] | null = null;
+            setCollections((prev) =>
+                prev.map((c) => {
+                    if (c.id !== collectionId) return c;
+                    previousItems = c.items;
+                    const byId = new Map(c.items.map((it) => [it.id, it]));
+                    const nextItems: DbCollectionItem[] = [];
+                    const seen = new Set<string>();
+                    for (const id of orderedItemIds) {
+                        const found = byId.get(id);
+                        if (found && !seen.has(id)) {
+                            seen.add(id);
+                            nextItems.push({ ...found, position: nextItems.length });
+                        }
+                    }
+                    for (const it of c.items) {
+                        if (!seen.has(it.id)) {
+                            nextItems.push({ ...it, position: nextItems.length });
+                        }
+                    }
+                    return { ...c, items: nextItems };
+                })
+            );
+
+            try {
+                const updated = await reorderCollectionItems(collectionId, orderedItemIds);
+                setCollections((prev) => prev.map((c) => (c.id === collectionId ? updated : c)));
+                return updated;
+            } catch (error) {
+                console.error("Erro ao reordenar coleção:", error);
+                if (previousItems) {
+                    const snapshot = previousItems;
+                    setCollections((prev) =>
+                        prev.map((c) => (c.id === collectionId ? { ...c, items: snapshot } : c))
+                    );
+                }
+                reportError("Não foi possível salvar a nova ordem da coleção.");
+                throw error;
+            }
+        },
+        [reportError]
+    );
+
     const contextValue = useMemo<ReviewProviderValue>(() => ({
         users,
         movies,
@@ -931,6 +978,7 @@ export function ReviewProvider({
         deleteCollection: deleteCollectionHandler,
         addCollectionItem: addCollectionItemHandler,
         removeCollectionItem: removeCollectionItemHandler,
+        reorderCollectionItems: reorderCollectionItemsHandler,
         startSeriesProgress: startSeriesProgressHandler,
         checkinSeries: checkinSeriesHandler,
         deleteCheckin: deleteCheckinHandler,
@@ -959,6 +1007,7 @@ export function ReviewProvider({
         deleteCollectionHandler,
         addCollectionItemHandler,
         removeCollectionItemHandler,
+        reorderCollectionItemsHandler,
         startSeriesProgressHandler,
         checkinSeriesHandler,
         deleteCheckinHandler,

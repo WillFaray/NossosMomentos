@@ -12,6 +12,20 @@ export function getTodayDateString(baseDate: Date = new Date()): string {
 }
 
 /**
+ * Valida se uma string está no formato YYYY-MM-DD e representa uma data real no calendário.
+ */
+export function isValidIsoDateString(value?: string | null): value is string {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const [year, month, day] = value.split("-").map(Number);
+    const date = new Date(Date.UTC(year, month - 1, day));
+    return (
+        date.getUTCFullYear() === year &&
+        date.getUTCMonth() === month - 1 &&
+        date.getUTCDate() === day
+    );
+}
+
+/**
  * Chave composta canônica para distinguir filmes e séries que compartilhem
  * o mesmo ID numérico no TMDB (já que Movie e TV possuem namespaces separados).
  */
@@ -21,17 +35,20 @@ export function getMediaKey(tmdbId: string, mediaType?: string | null): string {
 
 /**
  * Monta a URL para a tela de Adicionar Registro com parâmetros padronizados
- * (ex: vindo da Lista de Interesse, Modal de Detalhes ou Roleta).
+ * (ex: vindo da Lista de Interesse, Modal de Detalhes, Calendário ou Roleta).
  */
 export function buildAddEntryUrl(options: {
-    tmdbId: string;
+    tmdbId?: string;
     mediaType?: "movie" | "tv" | string;
     mode?: "watching";
     from?: "watchlist";
     recommendedBy?: string | null;
+    date?: string | null;
 }): string {
     const params = new URLSearchParams();
-    params.set("tmdbId", options.tmdbId);
+    if (options.tmdbId) {
+        params.set("tmdbId", options.tmdbId);
+    }
     if (options.mediaType === "tv") {
         params.set("mediaType", "tv");
     }
@@ -44,7 +61,11 @@ export function buildAddEntryUrl(options: {
     if (options.recommendedBy) {
         params.set("recommendedBy", options.recommendedBy);
     }
-    return `/adicionar?${params.toString()}`;
+    if (isValidIsoDateString(options.date)) {
+        params.set("date", options.date);
+    }
+    const qs = params.toString();
+    return qs ? `/adicionar?${qs}` : "/adicionar";
 }
 
 /**

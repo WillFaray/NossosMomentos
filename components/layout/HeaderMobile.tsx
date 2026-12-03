@@ -2,17 +2,19 @@
 
 import type { RefObject } from "react";
 import Link from "next/link";
-import { Clapperboard, Menu } from "lucide-react";
+import { Clapperboard, Menu, Search } from "lucide-react";
 
 interface HeaderMobileProps {
     sidebarOpen: boolean;
     onOpenSidebar: () => void;
+    onOpenSearch?: () => void;
     menuButtonRef?: RefObject<HTMLButtonElement | null>;
 }
 
 export function HeaderMobile({
     sidebarOpen,
     onOpenSidebar,
+    onOpenSearch,
     menuButtonRef
 }: HeaderMobileProps) {
     return (
@@ -36,6 +38,16 @@ export function HeaderMobile({
                     Nossos<span className="text-gold-gradient">Momentos</span>
                 </span>
             </Link>
+            {onOpenSearch && (
+                <button
+                    type="button"
+                    onClick={onOpenSearch}
+                    aria-label="Abrir busca rápida"
+                    className="ml-auto rounded-lg p-2 text-gray-600 transition-colors hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-gray-300 dark:hover:bg-white/10 dark:hover:text-white"
+                >
+                    <Search size={19} />
+                </button>
+            )}
         </header>
     );
 }

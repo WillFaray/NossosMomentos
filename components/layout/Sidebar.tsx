@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Clapperboard, FolderHeart, History, ListPlus, Moon, PlusCircle, Settings, Sun, Users, X } from "lucide-react";
+import { Clapperboard, FolderHeart, History, ListPlus, Moon, PlusCircle, Search, Settings, Sun, Users, X } from "lucide-react";
 import { useTheme } from "@/components/theme/ThemeProvider";
 import { cn } from "@/lib/cn";
 
 interface SidebarProps {
     open: boolean;
     onClose: () => void;
+    onOpenSearch?: () => void;
     onClosedFocusReturn?: () => void;
 }
 
@@ -25,11 +26,18 @@ const primaryActions = [
     { href: "/adicionar", label: "Adicionar Registro", icon: PlusCircle }
 ];
 
-export function Sidebar({ open, onClose, onClosedFocusReturn }: SidebarProps) {
+export function Sidebar({ open, onClose, onOpenSearch, onClosedFocusReturn }: SidebarProps) {
     const pathname = usePathname();
     const { theme, setTheme } = useTheme();
     const closeBtnRef = useRef<HTMLButtonElement>(null);
     const wasOpenRef = useRef(false);
+    const [shortcutHint, setShortcutHint] = useState("Ctrl K");
+
+    useEffect(() => {
+        if (typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/i.test(navigator.platform)) {
+            setShortcutHint("⌘K");
+        }
+    }, []);
 
     // Suporte a Escape + gerenciamento de foco quando a sidebar atua como drawer mobile
     useEffect(() => {
@@ -117,6 +125,23 @@ export function Sidebar({ open, onClose, onClosedFocusReturn }: SidebarProps) {
                             </Link>
                         );
                     })}
+
+                    {onOpenSearch && (
+                        <button
+                            type="button"
+                            onClick={onOpenSearch}
+                            className="mt-2 flex w-full items-center justify-between gap-2 rounded-xl border border-gray-200/90 bg-gray-50/90 px-3 py-2 text-xs font-medium text-gray-500 transition-colors hover:border-indigo-300 hover:bg-white hover:text-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 dark:border-white/10 dark:bg-white/[0.04] dark:text-gray-400 dark:hover:border-indigo-500/40 dark:hover:bg-white/[0.07] dark:hover:text-gray-200"
+                            aria-label="Abrir busca rápida (Ctrl+K)"
+                        >
+                            <span className="inline-flex items-center gap-2">
+                                <Search size={14} className="text-gray-400 dark:text-gray-500" />
+                                Busca rápida...
+                            </span>
+                            <kbd className="rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-gray-500 shadow-sm dark:border-white/10 dark:bg-gray-900/80 dark:text-gray-400">
+                                {shortcutHint}
+                            </kbd>
+                        </button>
+                    )}
 
                     <div className="pt-4">
                         <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-400 dark:text-gray-500">

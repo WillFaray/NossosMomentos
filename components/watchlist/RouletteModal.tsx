@@ -26,6 +26,10 @@ interface RouletteModalProps {
     initialMediaType?: RouletteMediaFilter;
     initialProvider?: string;
     initialMatchesOnly?: boolean;
+    title?: string;
+    subtitle?: string;
+    emptyMessage?: string;
+    sourceContext?: "watchlist" | "collection";
 }
 
 const DURATION_OPTIONS: { id: DurationFilter; label: string }[] = [
@@ -54,8 +58,13 @@ export function RouletteModal({
     initialDuration = "all",
     initialMediaType = "all",
     initialProvider = "all",
-    initialMatchesOnly = false
+    initialMatchesOnly = false,
+    title = "Roleta de Filmes & Séries",
+    subtitle = "Deixe a sorte decidir o que assistir hoje!",
+    emptyMessage = "Adicione filmes ou séries à lista de interesse para usar a roleta.",
+    sourceContext = "watchlist"
 }: RouletteModalProps) {
+    const showWatchlistFilters = sourceContext !== "collection";
     const [currentIndex, setCurrentIndex] = useState(0);
     const [result, setResult] = useState<Movie | null>(null);
     const [rolling, setRolling] = useState(false);
@@ -217,16 +226,16 @@ export function RouletteModal({
                         <Dices size={20} />
                     </motion.div>
                     <h3 className="mt-2 text-lg font-bold text-gray-900 dark:text-white">
-                        Roleta de Filmes & Séries
+                        {title}
                     </h3>
                     <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-                        Deixe a sorte decidir o que assistir hoje!
+                        {subtitle}
                     </p>
                 </div>
 
                 {movies.length === 0 ? (
                     <div className="mt-5 rounded-xl bg-gray-50 p-6 text-center text-sm text-gray-500 dark:bg-gray-800/50 dark:text-gray-400">
-                        Adicione filmes ou séries à lista de interesse para usar a roleta.
+                        {emptyMessage}
                     </div>
                 ) : (
                     <>
@@ -262,7 +271,7 @@ export function RouletteModal({
                                             </button>
                                         );
                                     })}
-                                    {users.length === 2 && (
+                                    {showWatchlistFilters && users.length === 2 && (
                                         <button
                                             type="button"
                                             disabled={rolling}
@@ -286,7 +295,7 @@ export function RouletteModal({
 
                                 {/* Quem adicionou & Duração */}
                                 <div className="flex flex-wrap items-center justify-center gap-3">
-                                    {users.length === 2 && (
+                                    {showWatchlistFilters && users.length === 2 && (
                                         <div className="flex items-center gap-1">
                                             <Users size={12} className="text-gray-400" />
                                             <button
@@ -589,7 +598,7 @@ export function RouletteModal({
                                                     tmdbId: result.id,
                                                     mediaType: "tv",
                                                     mode: "watching",
-                                                    from: "watchlist",
+                                                    from: showWatchlistFilters ? "watchlist" : undefined,
                                                     recommendedBy: result.addedBy
                                                 })}
                                                 onClick={onClose}
@@ -602,7 +611,7 @@ export function RouletteModal({
                                                 href={buildAddEntryUrl({
                                                     tmdbId: result.id,
                                                     mediaType: "tv",
-                                                    from: "watchlist",
+                                                    from: showWatchlistFilters ? "watchlist" : undefined,
                                                     recommendedBy: result.addedBy
                                                 })}
                                                 onClick={onClose}
@@ -617,7 +626,7 @@ export function RouletteModal({
                                             href={buildAddEntryUrl({
                                                 tmdbId: result.id,
                                                 mediaType: "movie",
-                                                from: "watchlist",
+                                                from: showWatchlistFilters ? "watchlist" : undefined,
                                                 recommendedBy: result.addedBy
                                             })}
                                             onClick={onClose}
