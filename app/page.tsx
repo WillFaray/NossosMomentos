@@ -18,44 +18,52 @@ export default function HistoryPage() {
     );
 
     const totalMovies = reviews.length;
-    const moviesOnlyCount = useMemo(
-        () => reviews.filter((r) => !r.mediaType || r.mediaType === "movie").length,
-        [reviews]
-    );
-    const seriesOnlyCount = useMemo(
-        () => reviews.filter((r) => r.mediaType === "tv").length,
-        [reviews]
-    );
-    const uniqueMoviesCount = useMemo(
-        () => new Set(reviews.map((r) => getMediaKey(r.movieId, r.mediaType))).size,
-        [reviews]
-    );
-    const rewatchSessionsCount = useMemo(
-        () => entries.filter((e) => e.isRewatch).length,
-        [entries]
-    );
 
-    // Cálculo do total de horas assistidas juntas (filmes + episódios de séries)
-    const runtimeStats = useMemo(() => {
+    // Consolida todas as estatísticas do cabeçalho em uma única passada sobre reviews/entries
+    const {
+        moviesOnlyCount,
+        seriesOnlyCount,
+        uniqueMoviesCount,
+        rewatchSessionsCount,
+        recommenderCounts,
+        runtimeStats
+    } = useMemo(() => {
+        let moviesCount = 0;
+        let seriesCount = 0;
+        let rewatchCount = 0;
         let totalMinutes = 0;
         let estimatedCount = 0;
+        const uniqueKeys = new Set<string>();
+        const recCounts = new Map<string, number>();
+
+        for (const r of reviews) {
+            if (r.mediaType === "tv") seriesCount++;
+            else moviesCount++;
+            uniqueKeys.add(getMediaKey(r.movieId, r.mediaType));
+            recCounts.set(r.recommendedBy, (recCounts.get(r.recommendedBy) ?? 0) + 1);
+        }
 
         for (const entry of entries) {
+            if (entry.isRewatch) rewatchCount++;
             const { minutes, isEstimated } = getEntryDurationMinutes(entry);
             totalMinutes += minutes;
             if (isEstimated) estimatedCount++;
         }
 
-        const totalHours = Math.floor(totalMinutes / 60);
-        const remainingMinutes = totalMinutes % 60;
-
         return {
-            totalHours,
-            remainingMinutes,
-            formattedTime: formatDuration(totalMinutes),
-            isEstimated: estimatedCount > 0
+            moviesOnlyCount: moviesCount,
+            seriesOnlyCount: seriesCount,
+            uniqueMoviesCount: uniqueKeys.size,
+            rewatchSessionsCount: rewatchCount,
+            recommenderCounts: recCounts,
+            runtimeStats: {
+                totalHours: Math.floor(totalMinutes / 60),
+                remainingMinutes: totalMinutes % 60,
+                formattedTime: formatDuration(totalMinutes),
+                isEstimated: estimatedCount > 0
+            }
         };
-    }, [entries]);
+    }, [reviews, entries]);
 
     // Enquanto o onboarding não estiver completo, o SetupRedirect cuida do redirecionamento
     if (users.length !== 2) return null;
@@ -162,7 +170,7 @@ export default function HistoryPage() {
                     </p>
                     <div className="mt-1.5 space-y-1.5 sm:mt-2 sm:space-y-2">
                         {users.map((user) => {
-                            const count = reviews.filter((r) => r.recommendedBy === user.id).length;
+                            const count = recommenderCounts.get(user.id) ?? 0;
                             return (
                                 <div key={user.id} className="flex items-center gap-1.5 sm:gap-2">
                                     <Avatar src={user.avatar} name={user.name} size="sm" className="h-5 w-5 shrink-0 text-[8px] sm:h-6 sm:w-6 sm:text-[9px]" />

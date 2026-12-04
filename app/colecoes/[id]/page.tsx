@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { notFound, useParams, useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -27,16 +28,32 @@ import {
 import type { MediaType, Movie } from "@/types";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { PosterImage } from "@/components/ui/PosterImage";
-import { ReviewDetailModal } from "@/components/history/ReviewDetailModal";
-import { CreateCollectionModal } from "@/components/collections/CreateCollectionModal";
 import { getCollectionTheme } from "@/components/collections/collection-theme";
-import { RouletteModal } from "@/components/watchlist/RouletteModal";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import {
     getCollectionRouletteCandidates,
     sortCollectionItemsByReleaseYear
 } from "@/lib/runtime";
 import { buildHistoryEntries, getMediaKey, normalizeSearchText } from "@/lib/utils";
 import { cn } from "@/lib/cn";
+
+const ReviewDetailModal = dynamic(
+    () => import("@/components/history/ReviewDetailModal").then((m) => m.ReviewDetailModal),
+    { ssr: false }
+);
+
+const CreateCollectionModal = dynamic(
+    () =>
+        import("@/components/collections/CreateCollectionModal").then(
+            (m) => m.CreateCollectionModal
+        ),
+    { ssr: false }
+);
+
+const RouletteModal = dynamic(
+    () => import("@/components/watchlist/RouletteModal").then((m) => m.RouletteModal),
+    { ssr: false }
+);
 
 export default function CollectionDetailPage() {
     const params = useParams<{ id: string }>();
@@ -81,6 +98,9 @@ export default function CollectionDetailPage() {
     const [draftOrderIds, setDraftOrderIds] = useState<string[] | null>(null);
     const [draggingId, setDraggingId] = useState<string | null>(null);
     const [rouletteOpen, setRouletteOpen] = useState(false);
+    const mountEditModal = useLazyMount(editOpen);
+    const mountDetailModal = useLazyMount(Boolean(selectedReviewId));
+    const mountRouletteModal = useLazyMount(rouletteOpen);
     const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const draftOrderRef = useRef<string[] | null>(null);
     const lastSwapTimeRef = useRef<number>(0);
@@ -1060,39 +1080,45 @@ export default function CollectionDetailPage() {
                 )}
             </div>
 
-            <CreateCollectionModal
-                open={editOpen}
-                onClose={() => setEditOpen(false)}
-                editingCollection={collection}
-                onCreate={createCollection}
-                onUpdate={updateCollection}
-            />
+            {mountEditModal && (
+                <CreateCollectionModal
+                    open={editOpen}
+                    onClose={() => setEditOpen(false)}
+                    editingCollection={collection}
+                    onCreate={createCollection}
+                    onUpdate={updateCollection}
+                />
+            )}
 
-            <ReviewDetailModal
-                open={Boolean(selectedEntry)}
-                onClose={() => setSelectedReviewId(null)}
-                entry={selectedEntry}
-                user1={user1}
-                user2={user2}
-                users={users}
-                onEdit={updateEntry}
-                onDelete={deleteEntry}
-            />
+            {mountDetailModal && (
+                <ReviewDetailModal
+                    open={Boolean(selectedEntry)}
+                    onClose={() => setSelectedReviewId(null)}
+                    entry={selectedEntry}
+                    user1={user1}
+                    user2={user2}
+                    users={users}
+                    onEdit={updateEntry}
+                    onDelete={deleteEntry}
+                />
+            )}
 
-            <RouletteModal
-                open={rouletteOpen}
-                onClose={() => setRouletteOpen(false)}
-                movies={unwatchedRouletteMovies}
-                users={users}
-                title={`Roleta · ${collection.name}`}
-                subtitle={
-                    unwatchedRouletteMovies.length === 1
-                        ? "Resta 1 título ainda não assistido nesta coleção"
-                        : `Sorteie entre os ${unwatchedRouletteMovies.length} títulos que faltam nesta coleção`
-                }
-                emptyMessage="Vocês já assistiram todos os títulos desta coleção!"
-                sourceContext="collection"
-            />
+            {mountRouletteModal && (
+                <RouletteModal
+                    open={rouletteOpen}
+                    onClose={() => setRouletteOpen(false)}
+                    movies={unwatchedRouletteMovies}
+                    users={users}
+                    title={`Roleta · ${collection.name}`}
+                    subtitle={
+                        unwatchedRouletteMovies.length === 1
+                            ? "Resta 1 título ainda não assistido nesta coleção"
+                            : `Sorteie entre os ${unwatchedRouletteMovies.length} títulos que faltam nesta coleção`
+                    }
+                    emptyMessage="Vocês já assistiram todos os títulos desta coleção!"
+                    sourceContext="collection"
+                />
+            )}
         </div>
     );
 }

@@ -243,12 +243,6 @@ export function ReviewProvider({
         [showToast]
     );
 
-    useEffect(() => {
-        return () => {
-            if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
-        };
-    }, []);
-
     const movies = useMemo<Movie[]>(() => {
         const seen = new Set<string>();
         const result: Movie[] = [];

@@ -1,12 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { FlagOff, RotateCcw, Tv } from "lucide-react";
 import Image from "next/image";
 import type { HistoryEntry, User } from "@/types";
 import { formatDate, getPosterUrl } from "@/lib/utils";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { useReviews } from "@/components/reviews/ReviewProvider";
-import { ReviewDetailModal } from "./ReviewDetailModal";
+
+const ReviewDetailModal = dynamic(
+    () => import("./ReviewDetailModal").then((m) => m.ReviewDetailModal),
+    { ssr: false }
+);
 
 interface HistoryGridViewProps {
     entries: HistoryEntry[];
@@ -14,9 +20,10 @@ interface HistoryGridViewProps {
     user2: User;
 }
 
-export function HistoryGridView({ entries, user1, user2 }: HistoryGridViewProps) {
+export const HistoryGridView = memo(function HistoryGridView({ entries, user1, user2 }: HistoryGridViewProps) {
     const { users, updateEntry, deleteEntry } = useReviews();
     const [selectedEntry, setSelectedEntry] = useState<HistoryEntry | null>(null);
+    const mountDetailModal = useLazyMount(Boolean(selectedEntry));
 
     const activeEntry = useMemo(() => {
         if (!selectedEntry) return null;
@@ -26,7 +33,7 @@ export function HistoryGridView({ entries, user1, user2 }: HistoryGridViewProps)
     return (
         <>
             <ul className="grid grid-cols-2 gap-4 sm:grid-cols-3 sm:gap-6 lg:grid-cols-5">
-                {entries.map((entry) => {
+                {entries.map((entry, index) => {
                     const { review, movie, isRewatch, sessionNumber } = entry;
                     const isTv = review.mediaType === "tv" || movie.mediaType === "tv";
                     const isAbandoned = review.status === "abandoned";
@@ -66,6 +73,7 @@ export function HistoryGridView({ entries, user1, user2 }: HistoryGridViewProps)
                                         alt={movie.title}
                                         fill
                                         sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 190px"
+                                        priority={index < 5}
                                         className="object-cover transition-transform duration-500 group-hover:scale-105"
                                     />
                                 ) : (
@@ -94,16 +102,18 @@ export function HistoryGridView({ entries, user1, user2 }: HistoryGridViewProps)
             </ul>
 
             {/* Modal de detalhes */}
-            <ReviewDetailModal
-                open={Boolean(activeEntry)}
-                onClose={() => setSelectedEntry(null)}
-                entry={activeEntry}
-                user1={user1}
-                user2={user2}
-                users={users}
-                onEdit={updateEntry}
-                onDelete={deleteEntry}
-            />
+            {mountDetailModal && (
+                <ReviewDetailModal
+                    open={Boolean(activeEntry)}
+                    onClose={() => setSelectedEntry(null)}
+                    entry={activeEntry}
+                    user1={user1}
+                    user2={user2}
+                    users={users}
+                    onEdit={updateEntry}
+                    onDelete={deleteEntry}
+                />
+            )}
         </>
     );
-}
+});

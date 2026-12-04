@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import {
     ArrowDownAZ,
     ArrowUpAZ,
@@ -22,12 +23,26 @@ import { normalizeSearchText } from "@/lib/utils";
 import { getEntryDurationMinutes, formatDuration } from "@/lib/runtime";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
 import { DatePicker } from "@/components/ui/DatePicker";
-import { WrappedModal } from "@/components/wrapped/WrappedModal";
 import { WrappedTriggerButton } from "@/components/wrapped/WrappedTriggerButton";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { HistoryListView } from "./HistoryListView";
 import { HistoryGridView } from "./HistoryGridView";
-import { HistoryCalendarView } from "./HistoryCalendarView";
 import type { HistoryEntry, User } from "@/types";
+
+const HistoryCalendarView = dynamic(
+    () => import("./HistoryCalendarView").then((m) => m.HistoryCalendarView),
+    {
+        ssr: false,
+        loading: () => (
+            <div className="h-[540px] animate-pulse rounded-2xl bg-white ring-1 ring-gray-200 dark:bg-card-dark dark:ring-gray-800" />
+        )
+    }
+);
+
+const WrappedModal = dynamic(
+    () => import("@/components/wrapped/WrappedModal").then((m) => m.WrappedModal),
+    { ssr: false }
+);
 
 export type HistoryView = "list" | "grid" | "calendar";
 
@@ -72,6 +87,7 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
     const [dateFrom, setDateFrom] = useState("");
     const [dateTo, setDateTo] = useState("");
     const [wrappedOpen, setWrappedOpen] = useState(false);
+    const mountWrappedModal = useLazyMount(wrappedOpen);
 
     // Carrega a última aba usada do Histórico no localStorage (seguro para SSR/hydration)
     useEffect(() => {
@@ -806,14 +822,16 @@ export function HistoryTabs({ entries, user1, user2 }: HistoryTabsProps) {
             </div>
 
             {/* Modal de Retrospectiva / Wrapped do ano selecionado */}
-            <WrappedModal
-                open={wrappedOpen}
-                onClose={() => setWrappedOpen(false)}
-                entries={entries}
-                user1={user1}
-                user2={user2}
-                initialPeriod={yearFilter === "all" ? "all" : yearFilter}
-            />
+            {mountWrappedModal && (
+                <WrappedModal
+                    open={wrappedOpen}
+                    onClose={() => setWrappedOpen(false)}
+                    entries={entries}
+                    user1={user1}
+                    user2={user2}
+                    initialPeriod={yearFilter === "all" ? "all" : yearFilter}
+                />
+            )}
         </div>
     );
 }

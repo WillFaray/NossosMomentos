@@ -1,11 +1,9 @@
-import * as Flags from "country-flag-icons/react/3x2";
+"use client";
+
+import { useState } from "react";
 import { hasFlag } from "country-flag-icons";
 import { cn } from "@/lib/cn";
 import { getCountryName } from "@/lib/countries";
-
-type FlagComponentType = (typeof Flags)["BR"];
-
-const FLAG_MAP = Flags as unknown as Record<string, FlagComponentType | undefined>;
 
 interface CountryFlagProps {
     code: string;
@@ -14,10 +12,13 @@ interface CountryFlagProps {
     decorative?: boolean;
 }
 
-const SIZE_CLASSES: Record<NonNullable<CountryFlagProps["size"]>, string> = {
-    sm: "h-[11px] w-4 rounded-[2px]",
-    md: "h-4 w-6 rounded-[3px]",
-    lg: "h-5 w-[30px] rounded-[4px]"
+const SIZE_CONFIG: Record<
+    NonNullable<CountryFlagProps["size"]>,
+    { className: string; width: number; height: number }
+> = {
+    sm: { className: "h-[11px] w-4 rounded-[2px]", width: 16, height: 11 },
+    md: { className: "h-4 w-6 rounded-[3px]", width: 24, height: 16 },
+    lg: { className: "h-5 w-[30px] rounded-[4px]", width: 30, height: 20 }
 };
 
 export function CountryFlag({
@@ -28,22 +29,29 @@ export function CountryFlag({
 }: CountryFlagProps) {
     const upper = code.trim().toUpperCase();
     const label = getCountryName(upper);
-    const flagKey = upper.replace(/-/g, "_");
-    const FlagSvg = hasFlag(upper) ? FLAG_MAP[flagKey] : undefined;
+    const [failedCode, setFailedCode] = useState<string | null>(null);
+    const canLoadFlag = Boolean(upper) && hasFlag(upper) && failedCode !== upper;
+    const dims = SIZE_CONFIG[size];
 
     const sharedClassName = cn(
         "inline-block shrink-0 overflow-hidden shadow-[0_0_0_1px_rgba(0,0,0,0.09)] dark:shadow-[0_0_0_1px_rgba(255,255,255,0.16)]",
-        SIZE_CLASSES[size],
+        dims.className,
         className
     );
 
-    if (typeof FlagSvg === "function") {
+    if (canLoadFlag) {
         return (
-            <FlagSvg
-                role={decorative ? undefined : "img"}
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+                src={`/api/flags/${encodeURIComponent(upper)}`}
+                alt={decorative ? "" : `Bandeira: ${label}`}
                 aria-hidden={decorative ? "true" : undefined}
-                aria-label={decorative ? undefined : `Bandeira: ${label}`}
-                className={sharedClassName}
+                width={dims.width}
+                height={dims.height}
+                loading="lazy"
+                decoding="async"
+                onError={() => setFailedCode(upper)}
+                className={cn(sharedClassName, "object-cover")}
             />
         );
     }

@@ -15,7 +15,14 @@ export async function GET(_request: NextRequest, { params }: { params: { id: str
     try {
         const tv = await getTvDetails(params.id);
         // Fornece `tv` e o alias `movie` para compatibilidade total com clientes existentes
-        return NextResponse.json({ tv, movie: tv });
+        return NextResponse.json(
+            { tv, movie: tv },
+            {
+                headers: {
+                    "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400"
+                }
+            }
+        );
     } catch (error) {
         console.error("TMDB TV details error:", error);
         return NextResponse.json(

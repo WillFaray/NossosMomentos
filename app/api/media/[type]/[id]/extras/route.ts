@@ -23,7 +23,14 @@ export async function GET(
             getTrailerVideo(params.id, mediaType).catch(() => null)
         ]);
 
-        return NextResponse.json({ providers, trailer });
+        return NextResponse.json(
+            { providers, trailer },
+            {
+                headers: {
+                    "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400"
+                }
+            }
+        );
     } catch (error) {
         console.error("TMDB extras error:", error);
         return NextResponse.json(

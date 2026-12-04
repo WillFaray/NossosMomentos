@@ -10,7 +10,14 @@ export async function GET(request: NextRequest) {
 
     try {
         const results = await searchTv(query);
-        return NextResponse.json({ results });
+        return NextResponse.json(
+            { results },
+            {
+                headers: {
+                    "Cache-Control": "public, max-age=300, stale-while-revalidate=1800"
+                }
+            }
+        );
     } catch (error) {
         console.error("TMDB TV search error:", error);
         return NextResponse.json(

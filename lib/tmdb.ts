@@ -133,9 +133,16 @@ const GENRE_MAP: Record<number, string> = {
     10768: "Guerra e Política"
 };
 
-async function tmdbFetch(path: string, params: Record<string, string> = {}) {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const inFlightTmdbRequests = new Map<string, Promise<any>>();
+const TMDB_TIMEOUT_MS = 10_000;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function tmdbFetch(path: string, params: Record<string, string> = {}): Promise<any> {
     const url = new URL(`${TMDB_BASE_URL}${path}`);
-    Object.entries(params).forEach(([key, value]) => url.searchParams.set(key, value));
+    Object.entries(params)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .forEach(([key, value]) => url.searchParams.set(key, value));
 
     const headers: Record<string, string> = {
         accept: "application/json"
@@ -148,16 +155,30 @@ async function tmdbFetch(path: string, params: Record<string, string> = {}) {
         headers.authorization = `Bearer ${TMDB_READ_ACCESS_TOKEN}`;
     }
 
-    const res = await fetch(url, {
-        headers,
-        next: { revalidate: 3600 }
-    });
-
-    if (!res.ok) {
-        throw new Error(`TMDB API error: ${res.status} ${res.statusText}`);
+    const requestKey = url.toString();
+    const existing = inFlightTmdbRequests.get(requestKey);
+    if (existing) {
+        return existing;
     }
 
-    return res.json();
+    const promise = (async () => {
+        const res = await fetch(url, {
+            headers,
+            signal: AbortSignal.timeout(TMDB_TIMEOUT_MS),
+            next: { revalidate: 3600 }
+        });
+
+        if (!res.ok) {
+            throw new Error(`TMDB API error: ${res.status} ${res.statusText}`);
+        }
+
+        return res.json();
+    })().finally(() => {
+        inFlightTmdbRequests.delete(requestKey);
+    });
+
+    inFlightTmdbRequests.set(requestKey, promise);
+    return promise;
 }
 
 function extractUniqueStrings(values: Array<string | undefined | null>, limit: number): string[] {

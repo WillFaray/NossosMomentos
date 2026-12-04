@@ -1,15 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { ChevronLeft, ChevronRight, Plus, RotateCcw, Tv } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import type { CalendarSessionItem, HistoryEntry, User } from "@/types";
 import { buildAddEntryUrl, formatDate, getPosterUrl } from "@/lib/utils";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { DropdownSelect } from "@/components/ui/DropdownSelect";
-import { ReviewDetailModal } from "./ReviewDetailModal";
-import { CheckInDetailModal } from "@/components/in-progress/CheckInDetailModal";
+
+const ReviewDetailModal = dynamic(
+    () => import("./ReviewDetailModal").then((m) => m.ReviewDetailModal),
+    { ssr: false }
+);
+
+const CheckInDetailModal = dynamic(
+    () => import("@/components/in-progress/CheckInDetailModal").then((m) => m.CheckInDetailModal),
+    { ssr: false }
+);
 
 interface HistoryCalendarViewProps {
     entries: HistoryEntry[];
@@ -56,7 +66,7 @@ const MONTHS = [
 ];
 const MAX_POSTERS_PER_DAY = 3;
 
-export function HistoryCalendarView({
+export const HistoryCalendarView = memo(function HistoryCalendarView({
     entries,
     user1,
     user2,
@@ -108,6 +118,8 @@ export function HistoryCalendarView({
     const [selectedEntry, setSelectedEntry] = useState<HistoryEntry | null>(null);
     const [selectedCheckin, setSelectedCheckin] =
         useState<CalendarSessionItem | null>(null);
+    const mountDetailModal = useLazyMount(Boolean(selectedEntry));
+    const mountCheckinModal = useLazyMount(Boolean(selectedCheckin));
 
     const activeEntry = useMemo(() => {
         if (!selectedEntry) return null;
@@ -563,23 +575,27 @@ export function HistoryCalendarView({
             </div>
 
             {/* Modal de detalhes de avaliação (Filme ou Temporada concluída) */}
-            <ReviewDetailModal
-                open={Boolean(activeEntry)}
-                onClose={() => setSelectedEntry(null)}
-                entry={activeEntry}
-                user1={user1}
-                user2={user2}
-                users={users}
-                onEdit={updateEntry}
-                onDelete={deleteEntry}
-            />
+            {mountDetailModal && (
+                <ReviewDetailModal
+                    open={Boolean(activeEntry)}
+                    onClose={() => setSelectedEntry(null)}
+                    entry={activeEntry}
+                    user1={user1}
+                    user2={user2}
+                    users={users}
+                    onEdit={updateEntry}
+                    onDelete={deleteEntry}
+                />
+            )}
 
             {/* Modal de detalhes de Check-in de Série em Andamento */}
-            <CheckInDetailModal
-                open={Boolean(selectedCheckin)}
-                onClose={() => setSelectedCheckin(null)}
-                session={selectedCheckin}
-            />
+            {mountCheckinModal && (
+                <CheckInDetailModal
+                    open={Boolean(selectedCheckin)}
+                    onClose={() => setSelectedCheckin(null)}
+                    session={selectedCheckin}
+                />
+            )}
         </div>
     );
-}
+});

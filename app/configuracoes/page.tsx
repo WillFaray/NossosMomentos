@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
     AlertTriangle,
@@ -33,9 +34,14 @@ import {
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { Modal } from "@/components/ui/Modal";
-import { EditProfileModal } from "@/components/profiles/EditProfileModal";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { getTodayDateString } from "@/lib/utils";
 import type { User } from "@/types";
+
+const EditProfileModal = dynamic(
+    () => import("@/components/profiles/EditProfileModal").then((m) => m.EditProfileModal),
+    { ssr: false }
+);
 
 function downloadBlob(content: BlobPart, filename: string, type: string) {
     const blob = new Blob([content], { type });
@@ -86,6 +92,7 @@ export default function SettingsPage() {
 
     // Gestão de Perfis em Configurações
     const [editingUser, setEditingUser] = useState<User | null>(null);
+    const mountEditProfileModal = useLazyMount(Boolean(editingUser));
 
     // Status da API TMDB
     const [tmdbStatus, setTmdbStatus] = useState<{ configured: boolean; message: string } | null>(null);
@@ -686,7 +693,7 @@ export default function SettingsPage() {
             </div>
 
             {/* Modal de Edição de Perfil */}
-            {editingUser && (
+            {editingUser && mountEditProfileModal && (
                 <EditProfileModal
                     open={Boolean(editingUser)}
                     onClose={() => setEditingUser(null)}

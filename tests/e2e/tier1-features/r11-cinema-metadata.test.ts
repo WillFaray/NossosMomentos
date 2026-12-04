@@ -15,6 +15,7 @@ import {
 import { SAMPLE_MOVIES } from "../fixtures/sample-movies";
 import { getCountryFlag, getCountryInfo, getCountryName, getLanguageName } from "@/lib/countries";
 import { toAppReview, toMovieFromReview } from "@/lib/adapters";
+import { GET as getFlagSvg } from "@/app/api/flags/[code]/route";
 
 describe("Tier 1 - R11: Ficha Técnica de Cinema (Diretores, Elenco, Países e Idioma)", () => {
     beforeAll(async () => {
@@ -253,5 +254,27 @@ describe("Tier 1 - R11: Ficha Técnica de Cinema (Diretores, Elenco, Países e I
         expect(mergedLegacy).toBeDefined();
         expect(mergedLegacy?.directors).toBeUndefined();
         expect(mergedLegacy?.originalLanguage).toBeNull();
+    });
+
+    test("T1-R11-06: Flag SVG endpoint serves official cached SVGs and rejects invalid codes", async () => {
+        const brRes = await getFlagSvg(new Request("http://localhost:3000/api/flags/br"), {
+            params: { code: "br" }
+        });
+        expect(brRes.status).toBe(200);
+        expect(brRes.headers.get("content-type")).toContain("image/svg+xml");
+        expect(brRes.headers.get("cache-control")).toContain("immutable");
+        const brBody = await brRes.text();
+        expect(brBody.startsWith("<svg")).toBe(true);
+
+        const invalidRes = await getFlagSvg(new Request("http://localhost:3000/api/flags/XX"), {
+            params: { code: "XX" }
+        });
+        expect(invalidRes.status).toBe(404);
+
+        const traversalRes = await getFlagSvg(
+            new Request("http://localhost:3000/api/flags/.."),
+            { params: { code: "../etc" } }
+        );
+        expect(traversalRes.status).toBe(404);
     });
 });

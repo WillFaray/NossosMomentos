@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { Check, Clock, Heart, Loader2, PlayCircle, PlusCircle, Trash2, Tv, X } from "lucide-react";
@@ -21,7 +21,7 @@ interface MovieCardProps {
     onRemove?: (movie: Movie) => void | Promise<void>;
 }
 
-export function MovieCard({
+export const MovieCard = memo(function MovieCard({
     movie,
     addedByUser,
     users = [],
@@ -210,14 +210,14 @@ export function MovieCard({
                 )}
             </div>
 
-            <div className="flex flex-1 flex-col gap-1 p-4">
+            <div className="flex flex-1 flex-col gap-1 p-3 sm:p-4">
                 <button
                     type="button"
                     onClick={() => onSelect?.(movie)}
                     className="text-left focus:outline-none"
                 >
                     <h3
-                        className="line-clamp-2 text-sm font-semibold leading-snug text-gray-900 transition-colors group-hover:text-indigo-600 dark:text-gray-100 dark:group-hover:text-indigo-400"
+                        className="line-clamp-2 min-h-[2.45rem] text-sm font-semibold leading-snug text-gray-900 transition-colors group-hover:text-indigo-600 dark:text-gray-100 dark:group-hover:text-indigo-400"
                         title={movie.title}
                     >
                         {movie.title}
@@ -239,11 +239,11 @@ export function MovieCard({
                     ) : null}
                 </div>
 
-                <div className="flex flex-wrap gap-1 pt-1.5">
-                    {movie.genres.slice(0, 3).map((genre) => (
+                <div className="flex min-h-[1.375rem] flex-nowrap items-center gap-1 overflow-hidden pt-1">
+                    {movie.genres.slice(0, 2).map((genre) => (
                         <span
                             key={genre}
-                            className="rounded-md bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300"
+                            className="truncate rounded-md bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-gray-800 dark:text-gray-300"
                         >
                             {genre}
                         </span>
@@ -251,9 +251,9 @@ export function MovieCard({
                 </div>
 
                 {/* Rodapé alinhado: Voto rápido (Match) + Ações */}
-                <div className="mt-auto space-y-2.5 pt-3">
+                <div className="mt-auto space-y-2.5 pt-2.5">
                     {users.length === 2 && onToggleVote && (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1 sm:gap-1.5">
                             {users.map((u) => {
                                 const voted = votedByIds.includes(u.id);
                                 return (
@@ -271,17 +271,16 @@ export function MovieCard({
                                                 : `Marcar interesse de ${u.name.split(" ")[0]}`
                                         }
                                         className={cn(
-                                            "inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-2 py-1 text-[10px] font-semibold transition-all",
+                                            "inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[10px] font-semibold transition-all sm:px-2 sm:text-[11px]",
                                             voted
                                                 ? "bg-rose-500/15 text-rose-600 ring-1 ring-rose-400/50 hover:bg-rose-500/20 dark:bg-rose-500/20 dark:text-rose-300 dark:ring-rose-500/40"
-                                                : "bg-gray-100/80 text-gray-500 hover:bg-gray-200/80 hover:text-gray-700 dark:bg-gray-800/70 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+                                                : "bg-gray-100/80 text-gray-600 hover:bg-gray-200/80 hover:text-gray-800 dark:bg-gray-800/70 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100"
                                         )}
                                     >
                                         <Avatar
                                             src={u.avatar}
                                             name={u.name}
-                                            size="sm"
-                                            className="h-3.5 w-3.5 shrink-0 text-[6px]"
+                                            size="xs"
                                         />
                                         <span className="truncate">{u.name.split(" ")[0]}</span>
                                         <Heart
@@ -329,4 +328,4 @@ export function MovieCard({
             </div>
         </motion.article>
     );
-}
+});

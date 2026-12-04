@@ -1,13 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { Sidebar } from "./Sidebar";
 import { HeaderMobile } from "./HeaderMobile";
-import { CommandPalette } from "./CommandPalette";
+import { useLazyMount } from "@/lib/use-lazy-mount";
+
+const CommandPalette = dynamic(
+    () => import("./CommandPalette").then((m) => m.CommandPalette),
+    { ssr: false }
+);
 
 export function AppShell({ children }: { children: React.ReactNode }) {
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [commandOpen, setCommandOpen] = useState(false);
+    const mountCommandPalette = useLazyMount(commandOpen);
     const contentRef = useRef<HTMLDivElement>(null);
     const menuButtonRef = useRef<HTMLButtonElement>(null);
 
@@ -65,7 +72,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </main>
             </div>
 
-            <CommandPalette open={commandOpen} onClose={handleCloseSearch} />
+            {mountCommandPalette && (
+                <CommandPalette open={commandOpen} onClose={handleCloseSearch} />
+            )}
         </div>
     );
 }

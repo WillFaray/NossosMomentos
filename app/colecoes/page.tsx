@@ -1,21 +1,31 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FolderHeart, Plus, Sparkles, Star } from "lucide-react";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { PosterImage } from "@/components/ui/PosterImage";
-import { CreateCollectionModal } from "@/components/collections/CreateCollectionModal";
 import { getCollectionTheme } from "@/components/collections/collection-theme";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { getMediaKey } from "@/lib/utils";
 import { cn } from "@/lib/cn";
+
+const CreateCollectionModal = dynamic(
+    () =>
+        import("@/components/collections/CreateCollectionModal").then(
+            (m) => m.CreateCollectionModal
+        ),
+    { ssr: false }
+);
 
 export default function CollectionsPage() {
     const router = useRouter();
     const { collections, reviews, createCollection } = useReviews();
     const [modalOpen, setModalOpen] = useState(false);
     const [modalMode, setModalMode] = useState<"manual" | "tmdb">("manual");
+    const mountCreateModal = useLazyMount(modalOpen);
 
     // Mapeia médias por obra assistida (tmdbId + mediaType)
     const watchedRatingByKey = useMemo(() => {
@@ -75,7 +85,7 @@ export default function CollectionsPage() {
             {/* Grade de Coleções */}
             {collections.length > 0 ? (
                 <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                    {collections.map((col) => {
+                    {collections.map((col, colIndex) => {
                         const { theme, Icon } = getCollectionTheme(col.color, col.icon);
                         const total = col.items.length;
                         let watchedCount = 0;
@@ -120,6 +130,7 @@ export default function CollectionsPage() {
                                                         alt={it.title}
                                                         sizes="(max-width: 640px) 45vw, 150px"
                                                         quality="w342"
+                                                        priority={colIndex < 3}
                                                         isTv={it.mediaType === "tv"}
                                                         className="transition-transform duration-500 group-hover:scale-105"
                                                     />
@@ -232,13 +243,15 @@ export default function CollectionsPage() {
                 </div>
             )}
 
-            <CreateCollectionModal
-                open={modalOpen}
-                onClose={() => setModalOpen(false)}
-                initialMode={modalMode}
-                onCreate={createCollection}
-                onCreatedNavigate={(id) => router.push(`/colecoes/${id}`)}
-            />
+            {mountCreateModal && (
+                <CreateCollectionModal
+                    open={modalOpen}
+                    onClose={() => setModalOpen(false)}
+                    initialMode={modalMode}
+                    onCreate={createCollection}
+                    onCreatedNavigate={(id) => router.push(`/colecoes/${id}`)}
+                />
+            )}
         </div>
     );
 }

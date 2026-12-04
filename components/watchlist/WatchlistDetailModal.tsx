@@ -117,6 +117,7 @@ export function WatchlistDetailModal({
 
                         <AddToCollectionPopover
                             align="left"
+                            preferPlacement="top"
                             className="w-40 justify-center sm:w-full"
                             item={{
                                 tmdbId: movie.id,

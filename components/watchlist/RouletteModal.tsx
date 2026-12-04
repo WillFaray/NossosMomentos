@@ -11,9 +11,13 @@ import { PosterImage } from "@/components/ui/PosterImage";
 import { cn } from "@/lib/cn";
 import { dedupeWatchProviders } from "@/lib/providers";
 import { buildAddEntryUrl } from "@/lib/utils";
+import {
+    matchesDuration,
+    type DurationFilter,
+    type RouletteMediaFilter
+} from "@/lib/watchlist-filters";
 
-export type DurationFilter = "all" | "short" | "medium" | "long";
-export type RouletteMediaFilter = "all" | "movie" | "tv";
+export { matchesDuration, type DurationFilter, type RouletteMediaFilter };
 
 interface RouletteModalProps {
     open: boolean;
@@ -38,15 +42,6 @@ const DURATION_OPTIONS: { id: DurationFilter; label: string }[] = [
     { id: "medium", label: "Até 2h" },
     { id: "long", label: "+2h" }
 ];
-
-export function matchesDuration(runtime: number | undefined, filter: DurationFilter): boolean {
-    if (filter === "all") return true;
-    if (!runtime || runtime <= 0) return false;
-    if (filter === "short") return runtime <= 105;
-    if (filter === "medium") return runtime <= 120;
-    if (filter === "long") return runtime > 120;
-    return true;
-}
 
 export function RouletteModal({
     open,

@@ -1,14 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { CalendarDays, FlagOff, MoreVertical, RotateCcw, Star, Tv } from "lucide-react";
 import Image from "next/image";
 import type { HistoryEntry, User } from "@/types";
 import { formatDate, getPosterUrl } from "@/lib/utils";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
 import { useReviews } from "@/components/reviews/ReviewProvider";
-import { ReviewDetailModal } from "./ReviewDetailModal";
+
+const ReviewDetailModal = dynamic(
+    () => import("./ReviewDetailModal").then((m) => m.ReviewDetailModal),
+    { ssr: false }
+);
 
 interface HistoryListViewProps {
     entries: HistoryEntry[];
@@ -16,9 +22,10 @@ interface HistoryListViewProps {
     user2: User;
 }
 
-export function HistoryListView({ entries, user1, user2 }: HistoryListViewProps) {
+export const HistoryListView = memo(function HistoryListView({ entries, user1, user2 }: HistoryListViewProps) {
     const { users, updateEntry, deleteEntry } = useReviews();
     const [selectedEntry, setSelectedEntry] = useState<HistoryEntry | null>(null);
+    const mountDetailModal = useLazyMount(Boolean(selectedEntry));
 
     const activeEntry = useMemo(() => {
         if (!selectedEntry) return null;
@@ -28,7 +35,7 @@ export function HistoryListView({ entries, user1, user2 }: HistoryListViewProps)
     return (
         <>
             <ul className="space-y-3">
-                {entries.map((entry) => {
+                {entries.map((entry, index) => {
                     const { review, movie, recommender, isRewatch, sessionNumber } = entry;
                     const isTv = review.mediaType === "tv" || movie.mediaType === "tv";
                     const isAbandoned = review.status === "abandoned";
@@ -50,10 +57,11 @@ export function HistoryListView({ entries, user1, user2 }: HistoryListViewProps)
                                 <div className="relative h-20 w-14 shrink-0 overflow-hidden rounded-lg bg-gray-200 shadow-sm dark:bg-gray-800">
                                     {movie.poster_path ? (
                                         <Image
-                                            src={getPosterUrl(movie.poster_path, "w342")}
+                                            src={getPosterUrl(movie.poster_path, "w185")}
                                             alt={movie.title}
                                             fill
                                             sizes="56px"
+                                            priority={index < 6}
                                             className="object-cover transition-transform duration-300 group-hover:scale-105"
                                         />
                                     ) : (
@@ -170,16 +178,18 @@ export function HistoryListView({ entries, user1, user2 }: HistoryListViewProps)
             </ul>
 
             {/* Modal de detalhes */}
-            <ReviewDetailModal
-                open={Boolean(activeEntry)}
-                onClose={() => setSelectedEntry(null)}
-                entry={activeEntry}
-                user1={user1}
-                user2={user2}
-                users={users}
-                onEdit={updateEntry}
-                onDelete={deleteEntry}
-            />
+            {mountDetailModal && (
+                <ReviewDetailModal
+                    open={Boolean(activeEntry)}
+                    onClose={() => setSelectedEntry(null)}
+                    entry={activeEntry}
+                    user1={user1}
+                    user2={user2}
+                    users={users}
+                    onEdit={updateEntry}
+                    onDelete={deleteEntry}
+                />
+            )}
         </>
     );
-}
+});

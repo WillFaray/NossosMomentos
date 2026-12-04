@@ -6,6 +6,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 /** @type {import('next').NextConfig} */
 const nextConfig = {
     images: {
+        formats: ["image/avif", "image/webp"],
+        minimumCacheTTL: 86400,
         remotePatterns: [
             {
                 protocol: "https",
@@ -23,6 +25,7 @@ const nextConfig = {
     },
     // Pacotes com módulos nativos que não devem ser empacotados pelo webpack
     experimental: {
+        optimizePackageImports: ["lucide-react", "framer-motion"],
         serverComponentsExternalPackages: [
             "better-sqlite3",
             "@prisma/adapter-better-sqlite3",

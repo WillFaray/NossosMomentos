@@ -15,13 +15,17 @@ export async function GET(request: NextRequest, { params }: { params: { id: stri
     const type = request.nextUrl.searchParams.get("type");
 
     try {
+        const cacheHeaders = {
+            "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400"
+        };
+
         if (type === "tv") {
             const tv = await getTvDetails(params.id);
-            return NextResponse.json({ tv, movie: tv });
+            return NextResponse.json({ tv, movie: tv }, { headers: cacheHeaders });
         }
 
         const movie = await getMovieDetails(params.id);
-        return NextResponse.json({ movie });
+        return NextResponse.json({ movie }, { headers: cacheHeaders });
     } catch (error) {
         console.error("TMDB movie details error:", error);
         return NextResponse.json(

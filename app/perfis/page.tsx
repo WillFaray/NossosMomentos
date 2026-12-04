@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
     ArrowRight,
     CalendarRange,
@@ -23,13 +24,22 @@ import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { CountryFlag } from "@/components/ui/CountryFlag";
 import { StarRating } from "@/components/ui/StarRating";
-import { ReviewDetailModal } from "@/components/history/ReviewDetailModal";
-import { WrappedModal } from "@/components/wrapped/WrappedModal";
 import { WrappedTriggerButton } from "@/components/wrapped/WrappedTriggerButton";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { buildHistoryEntries, getMediaKey, getPosterUrl } from "@/lib/utils";
 import { getCountryInfo } from "@/lib/countries";
 import { cn } from "@/lib/cn";
 import type { Movie, Review, User } from "@/types";
+
+const ReviewDetailModal = dynamic(
+    () => import("@/components/history/ReviewDetailModal").then((m) => m.ReviewDetailModal),
+    { ssr: false }
+);
+
+const WrappedModal = dynamic(
+    () => import("@/components/wrapped/WrappedModal").then((m) => m.WrappedModal),
+    { ssr: false }
+);
 
 interface HeadToHeadStats {
     totalEntries: number;
@@ -47,6 +57,8 @@ export default function ProfilesPage() {
     const { movies, reviews, users, updateEntry, deleteEntry } = useReviews();
     const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
     const [wrappedOpen, setWrappedOpen] = useState(false);
+    const mountDetailModal = useLazyMount(Boolean(selectedReviewId));
+    const mountWrappedModal = useLazyMount(wrappedOpen);
 
     const user1 = users[0];
     const user2 = users[1];
@@ -67,60 +79,64 @@ export default function ProfilesPage() {
         return historyEntries.map(({ review, movie }) => ({ review, movie }));
     }, [historyEntries]);
 
-    // Cards individuais dos dois perfis
+    // Cards individuais dos dois perfis (cálculo em passada única)
     const profileCards = useMemo(() => {
         if (!user1 || !user2) return [];
-        const pairs = [
-            { user: user1, ratingKey: "ratingUser1" as const },
-            { user: user2, ratingKey: "ratingUser2" as const }
-        ];
+        const totalMovies = validEntries.length;
+        let moviesOnlyCount = 0;
+        let seriesOnlyCount = 0;
+        let sum1 = 0;
+        let sum2 = 0;
+        const genreMap1 = new Map<string, { sum: number; count: number }>();
+        const genreMap2 = new Map<string, { sum: number; count: number }>();
 
-        return pairs.map(({ user, ratingKey }) => {
-            const totalMovies = validEntries.length;
-            const moviesOnlyCount = validEntries.filter(
-                ({ review, movie }) =>
-                    (!review.mediaType || review.mediaType === "movie") &&
-                    movie.mediaType !== "tv"
-            ).length;
-            const seriesOnlyCount = validEntries.filter(
-                ({ review, movie }) =>
-                    review.mediaType === "tv" || movie.mediaType === "tv"
-            ).length;
-            const avgRating =
-                totalMovies > 0
-                    ? validEntries.reduce((sum, { review }) => sum + review[ratingKey], 0) / totalMovies
-                    : 0;
-            const recommended = reviews.filter((r) => r.recommendedBy === user.id).length;
+        for (const { review, movie } of validEntries) {
+            const isTv = review.mediaType === "tv" || movie.mediaType === "tv";
+            if (isTv) seriesOnlyCount++;
+            else moviesOnlyCount++;
 
-            // Top gêneros mais bem avaliados por esta pessoa
-            const genreMap = new Map<string, { sum: number; count: number }>();
-            for (const { review, movie } of validEntries) {
-                const rating = review[ratingKey];
-                for (const g of movie.genres ?? []) {
-                    const curr = genreMap.get(g) ?? { sum: 0, count: 0 };
-                    genreMap.set(g, { sum: curr.sum + rating, count: curr.count + 1 });
-                }
+            sum1 += review.ratingUser1;
+            sum2 += review.ratingUser2;
+
+            for (const g of movie.genres ?? []) {
+                const c1 = genreMap1.get(g) ?? { sum: 0, count: 0 };
+                genreMap1.set(g, { sum: c1.sum + review.ratingUser1, count: c1.count + 1 });
+                const c2 = genreMap2.get(g) ?? { sum: 0, count: 0 };
+                genreMap2.set(g, { sum: c2.sum + review.ratingUser2, count: c2.count + 1 });
             }
+        }
 
-            const topGenres = Array.from(genreMap.entries())
-                .map(([genre, { sum, count }]) => ({
-                    genre,
-                    avg: sum / count,
-                    count
-                }))
+        const recommendedCounts = new Map<string, number>();
+        for (const r of reviews) {
+            recommendedCounts.set(r.recommendedBy, (recommendedCounts.get(r.recommendedBy) ?? 0) + 1);
+        }
+
+        const toTopGenres = (map: Map<string, { sum: number; count: number }>) =>
+            Array.from(map.entries())
+                .map(([genre, { sum, count }]) => ({ genre, avg: sum / count, count }))
                 .sort((a, b) => b.avg - a.avg || b.count - a.count)
                 .slice(0, 3);
 
-            return {
-                user,
+        return [
+            {
+                user: user1,
                 totalMovies,
                 moviesOnlyCount,
                 seriesOnlyCount,
-                avgRating,
-                recommended,
-                topGenres
-            };
-        });
+                avgRating: totalMovies > 0 ? sum1 / totalMovies : 0,
+                recommended: recommendedCounts.get(user1.id) ?? 0,
+                topGenres: toTopGenres(genreMap1)
+            },
+            {
+                user: user2,
+                totalMovies,
+                moviesOnlyCount,
+                seriesOnlyCount,
+                avgRating: totalMovies > 0 ? sum2 / totalMovies : 0,
+                recommended: recommendedCounts.get(user2.id) ?? 0,
+                topGenres: toTopGenres(genreMap2)
+            }
+        ];
     }, [validEntries, reviews, user1, user2]);
 
     // Métricas de Sintonia do Casal / Head-to-Head
@@ -479,7 +495,7 @@ export default function ProfilesPage() {
                             ? `Reviver ${historyEntries.length} ${historyEntries.length === 1 ? "sessão" : "sessões"} juntos`
                             : "Adicione sessões para abrir"
                     }
-                    className="self-start sm:self-auto"
+                    className="w-full sm:w-auto"
                 />
             </div>
 
@@ -1319,26 +1335,30 @@ export default function ProfilesPage() {
             )}
 
             {/* Modal de detalhes ao clicar em qualquer filme */}
-            <ReviewDetailModal
-                open={Boolean(activeDetailEntry)}
-                onClose={() => setSelectedReviewId(null)}
-                entry={activeDetailEntry}
-                user1={user1}
-                user2={user2}
-                users={users}
-                onEdit={updateEntry}
-                onDelete={deleteEntry}
-            />
+            {mountDetailModal && (
+                <ReviewDetailModal
+                    open={Boolean(activeDetailEntry)}
+                    onClose={() => setSelectedReviewId(null)}
+                    entry={activeDetailEntry}
+                    user1={user1}
+                    user2={user2}
+                    users={users}
+                    onEdit={updateEntry}
+                    onDelete={deleteEntry}
+                />
+            )}
 
             {/* Modal de Retrospectiva / Wrapped */}
-            <WrappedModal
-                open={wrappedOpen}
-                onClose={() => setWrappedOpen(false)}
-                entries={historyEntries}
-                user1={user1}
-                user2={user2}
-                initialPeriod="all"
-            />
+            {mountWrappedModal && (
+                <WrappedModal
+                    open={wrappedOpen}
+                    onClose={() => setWrappedOpen(false)}
+                    entries={historyEntries}
+                    user1={user1}
+                    user2={user2}
+                    initialPeriod="all"
+                />
+            )}
         </div>
     );
 }

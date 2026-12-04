@@ -13,7 +13,14 @@ export async function GET(
 
     try {
         const collection = await getCollectionDetails(params.id);
-        return NextResponse.json({ collection });
+        return NextResponse.json(
+            { collection },
+            {
+                headers: {
+                    "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400"
+                }
+            }
+        );
     } catch (error) {
         console.error("TMDB collection detail error:", error);
         return NextResponse.json(

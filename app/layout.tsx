@@ -40,6 +40,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         getCollections()
     ]);
 
+    // Remove o objeto `recommender` duplicado de cada review antes de serializar no payload RSC
+    const serializedReviews = reviews.map(({ recommender: _recommender, ...review }) => review);
     const needsSetup = users.length !== 2;
 
     return (
@@ -52,7 +54,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <ThemeProvider>
                     <ReviewProvider
                         initialUsers={users}
-                        initialReviews={reviews}
+                        initialReviews={serializedReviews}
                         initialWatchlist={watchlist}
                         initialSeriesProgress={seriesProgress}
                         initialCollections={collections}

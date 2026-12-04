@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import dynamic from "next/dynamic";
 import { Loader2, Plus, Search, Tv, X } from "lucide-react";
 import type { DbSeriesProgressWithCheckins, Movie, TvSeason } from "@/types";
 import { useReviews } from "@/components/reviews/ReviewProvider";
@@ -9,11 +10,22 @@ import { Modal } from "@/components/ui/Modal";
 import { PosterImage } from "@/components/ui/PosterImage";
 import { getMediaKey } from "@/lib/utils";
 import { TV_PLATFORM_OPTIONS } from "@/lib/constants";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { cn } from "@/lib/cn";
 import { InProgressCard } from "./InProgressCard";
-import { CheckInModal } from "./CheckInModal";
-import { CompleteSeriesModal } from "./CompleteSeriesModal";
-import { AbandonSeriesModal } from "./AbandonSeriesModal";
+
+const CheckInModal = dynamic(
+    () => import("./CheckInModal").then((m) => m.CheckInModal),
+    { ssr: false }
+);
+const CompleteSeriesModal = dynamic(
+    () => import("./CompleteSeriesModal").then((m) => m.CompleteSeriesModal),
+    { ssr: false }
+);
+const AbandonSeriesModal = dynamic(
+    () => import("./AbandonSeriesModal").then((m) => m.AbandonSeriesModal),
+    { ssr: false }
+);
 
 export function InProgressSection() {
     const { seriesProgress, startSeriesProgress, watchlist } = useReviews();
@@ -24,6 +36,9 @@ export function InProgressSection() {
         useState<DbSeriesProgressWithCheckins | null>(null);
     const [abandonTarget, setAbandonTarget] =
         useState<DbSeriesProgressWithCheckins | null>(null);
+    const mountCheckIn = useLazyMount(Boolean(checkInTarget));
+    const mountComplete = useLazyMount(Boolean(completeTarget));
+    const mountAbandon = useLazyMount(Boolean(abandonTarget));
 
     // Modal para adicionar nova série diretamente em "Assistindo no momento"
     const [startOpen, setStartOpen] = useState(false);
@@ -248,26 +263,32 @@ export function InProgressSection() {
             )}
 
             {/* Modal Check-in "Assistimos hoje" */}
-            <CheckInModal
-                open={Boolean(checkInTarget)}
-                onClose={() => setCheckInTarget(null)}
-                series={checkInTarget}
-                onRequestComplete={(s) => setCompleteTarget(s)}
-            />
+            {mountCheckIn && (
+                <CheckInModal
+                    open={Boolean(checkInTarget)}
+                    onClose={() => setCheckInTarget(null)}
+                    series={checkInTarget}
+                    onRequestComplete={(s) => setCompleteTarget(s)}
+                />
+            )}
 
             {/* Modal Concluir Temporada */}
-            <CompleteSeriesModal
-                open={Boolean(completeTarget)}
-                onClose={() => setCompleteTarget(null)}
-                series={completeTarget}
-            />
+            {mountComplete && (
+                <CompleteSeriesModal
+                    open={Boolean(completeTarget)}
+                    onClose={() => setCompleteTarget(null)}
+                    series={completeTarget}
+                />
+            )}
 
             {/* Modal Abandonar Série */}
-            <AbandonSeriesModal
-                open={Boolean(abandonTarget)}
-                onClose={() => setAbandonTarget(null)}
-                series={abandonTarget}
-            />
+            {mountAbandon && (
+                <AbandonSeriesModal
+                    open={Boolean(abandonTarget)}
+                    onClose={() => setAbandonTarget(null)}
+                    series={abandonTarget}
+                />
+            )}
 
             {/* Modal Iniciar Série em Andamento */}
             <Modal open={startOpen} onClose={() => setStartOpen(false)}>

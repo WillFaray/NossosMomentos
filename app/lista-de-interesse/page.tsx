@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { Dices, Film, FilterX, Heart, ListPlus, RefreshCw, Search, Tv, X } from "lucide-react";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { DropdownOption, DropdownSelect } from "@/components/ui/DropdownSelect";
@@ -8,15 +9,27 @@ import { MovieCard } from "@/components/ui/MovieCard";
 import {
     DurationFilter,
     matchesDuration,
-    RouletteMediaFilter,
-    RouletteModal
-} from "@/components/watchlist/RouletteModal";
+    RouletteMediaFilter
+} from "@/lib/watchlist-filters";
 import { WatchlistSearch } from "@/components/watchlist/WatchlistSearch";
-import { WatchlistDetailModal } from "@/components/watchlist/WatchlistDetailModal";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { cn } from "@/lib/cn";
 import { getMediaKey, normalizeSearchText } from "@/lib/utils";
 import { dedupeWatchProviders } from "@/lib/providers";
 import type { Movie } from "@/types";
+
+const RouletteModal = dynamic(
+    () => import("@/components/watchlist/RouletteModal").then((m) => m.RouletteModal),
+    { ssr: false }
+);
+
+const WatchlistDetailModal = dynamic(
+    () =>
+        import("@/components/watchlist/WatchlistDetailModal").then(
+            (m) => m.WatchlistDetailModal
+        ),
+    { ssr: false }
+);
 
 type WatchlistSort =
     | "default"
@@ -36,6 +49,8 @@ export default function WatchlistPage() {
     } = useReviews();
     const [rouletteOpen, setRouletteOpen] = useState(false);
     const [selectedMovieKey, setSelectedMovieKey] = useState<string | null>(null);
+    const mountRouletteModal = useLazyMount(rouletteOpen);
+    const mountDetailModal = useLazyMount(Boolean(selectedMovieKey));
     const [selectedMediaType, setSelectedMediaType] =
         useState<RouletteMediaFilter>("all");
     const [matchesOnly, setMatchesOnly] = useState(false);
@@ -268,9 +283,22 @@ export default function WatchlistPage() {
         setSortBy("default");
     };
 
-    const handleToggleVote = (movie: Movie, userId: string) => {
-        toggleWatchlistVote(movie.id, movie.mediaType === "tv" ? "tv" : "movie", userId);
-    };
+    const handleSelectMovie = useCallback((movie: Movie) => {
+        setSelectedMovieKey(getMediaKey(movie.id, movie.mediaType));
+    }, []);
+
+    const handleToggleVote = useCallback(
+        (movie: Movie, userId: string) => {
+            toggleWatchlistVote(movie.id, movie.mediaType === "tv" ? "tv" : "movie", userId);
+        },
+        [toggleWatchlistVote]
+    );
+
+    const handleRemoveMovie = useCallback(
+        (movie: Movie) =>
+            removeFromWatchlist(movie.id, movie.mediaType === "tv" ? "tv" : "movie"),
+        [removeFromWatchlist]
+    );
 
     return (
         <div className="space-y-6">
@@ -437,10 +465,10 @@ export default function WatchlistPage() {
                     </div>
 
                     {/* Linha 2: Filtros (Streaming BR, Gênero, Quem adicionou, Duração) */}
-                    <div className="flex flex-wrap items-center gap-2.5 border-t border-gray-100 pt-2.5 dark:border-gray-800">
+                    <div className="grid grid-cols-2 items-center gap-2 border-t border-gray-100 pt-2.5 sm:flex sm:flex-wrap sm:gap-2.5 dark:border-gray-800">
                         {/* Streaming (BR) */}
                         {availableProviders.length > 0 && (
-                            <div className="w-full sm:w-48">
+                            <div className="min-w-0 sm:w-48">
                                 <DropdownSelect
                                     value={selectedProvider}
                                     options={providerOptions}
@@ -451,7 +479,7 @@ export default function WatchlistPage() {
                         )}
 
                         {/* Gênero */}
-                        <div className="w-full sm:w-48">
+                        <div className="min-w-0 sm:w-48">
                             <DropdownSelect
                                 value={selectedGenre}
                                 options={genreOptions}
@@ -462,7 +490,7 @@ export default function WatchlistPage() {
 
                         {/* Quem adicionou */}
                         {users.length === 2 && (
-                            <div className="w-full sm:w-52">
+                            <div className="min-w-0 sm:w-52">
                                 <DropdownSelect
                                     value={selectedAddedBy}
                                     options={addedByOptions}
@@ -473,7 +501,7 @@ export default function WatchlistPage() {
                         )}
 
                         {/* Duração */}
-                        <div className="w-full sm:w-44">
+                        <div className="min-w-0 sm:w-44">
                             <DropdownSelect
                                 value={selectedDuration}
                                 options={durationOptions}
@@ -487,7 +515,7 @@ export default function WatchlistPage() {
                             <button
                                 type="button"
                                 onClick={clearFilters}
-                                className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-100 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
+                                className="col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-600 transition-colors hover:bg-red-100 sm:col-span-1 dark:bg-red-500/10 dark:text-red-400 dark:hover:bg-red-500/20"
                             >
                                 <FilterX size={13} />
                                 Limpar
@@ -508,16 +536,9 @@ export default function WatchlistPage() {
                                 index={index}
                                 users={users}
                                 addedByUser={movie.addedBy ? userMap.get(movie.addedBy) : undefined}
-                                onSelect={(m) =>
-                                    setSelectedMovieKey(getMediaKey(m.id, m.mediaType))
-                                }
+                                onSelect={handleSelectMovie}
                                 onToggleVote={handleToggleVote}
-                                onRemove={(m) =>
-                                    removeFromWatchlist(
-                                        m.id,
-                                        m.mediaType === "tv" ? "tv" : "movie"
-                                    )
-                                }
+                                onRemove={handleRemoveMovie}
                             />
                         ))}
                     </div>
@@ -553,29 +574,33 @@ export default function WatchlistPage() {
             )}
 
             {/* Modal de Detalhes do Filme na Watchlist */}
-            <WatchlistDetailModal
-                open={Boolean(selectedMovie)}
-                onClose={() => setSelectedMovieKey(null)}
-                movie={selectedMovie}
-                users={users}
-                addedByUser={selectedMovie?.addedBy ? userMap.get(selectedMovie.addedBy) : undefined}
-                onToggleVote={handleToggleVote}
-                onRemove={removeFromWatchlist}
-            />
+            {mountDetailModal && (
+                <WatchlistDetailModal
+                    open={Boolean(selectedMovie)}
+                    onClose={() => setSelectedMovieKey(null)}
+                    movie={selectedMovie}
+                    users={users}
+                    addedByUser={selectedMovie?.addedBy ? userMap.get(selectedMovie.addedBy) : undefined}
+                    onToggleVote={handleToggleVote}
+                    onRemove={removeFromWatchlist}
+                />
+            )}
 
             {/* Modal da Roleta */}
-            <RouletteModal
-                open={rouletteOpen}
-                onClose={() => setRouletteOpen(false)}
-                movies={watchlist}
-                users={users}
-                initialMediaType={selectedMediaType}
-                initialGenre={selectedGenre}
-                initialAddedBy={selectedAddedBy}
-                initialDuration={selectedDuration}
-                initialProvider={selectedProvider}
-                initialMatchesOnly={matchesOnly}
-            />
+            {mountRouletteModal && (
+                <RouletteModal
+                    open={rouletteOpen}
+                    onClose={() => setRouletteOpen(false)}
+                    movies={watchlist}
+                    users={users}
+                    initialMediaType={selectedMediaType}
+                    initialGenre={selectedGenre}
+                    initialAddedBy={selectedAddedBy}
+                    initialDuration={selectedDuration}
+                    initialProvider={selectedProvider}
+                    initialMatchesOnly={matchesOnly}
+                />
+            )}
         </div>
     );
 }

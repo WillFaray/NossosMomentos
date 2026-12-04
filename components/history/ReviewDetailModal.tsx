@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import {
     CalendarDays,
     Check,
@@ -24,7 +25,7 @@ import type { HistoryEntry, User } from "@/types";
 import { formatDate } from "@/lib/utils";
 import { getCountryInfo, getLanguageName } from "@/lib/countries";
 import { formatDuration, getEntryDurationMinutes } from "@/lib/runtime";
-import { exportSessionCardPng } from "@/lib/card-export";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { Avatar } from "@/components/ui/Avatar";
 import { CountryFlag } from "@/components/ui/CountryFlag";
 import { Modal } from "@/components/ui/Modal";
@@ -37,8 +38,12 @@ import {
     TrailerModal,
     useMediaExtras
 } from "@/components/ui/TrailerModal";
-import { EditReviewModal } from "./EditReviewModal";
 import type { EntryInput } from "@/components/reviews/ReviewProvider";
+
+const EditReviewModal = dynamic(
+    () => import("./EditReviewModal").then((m) => m.EditReviewModal),
+    { ssr: false }
+);
 
 interface ReviewDetailModalProps {
     open: boolean;
@@ -63,6 +68,7 @@ export function ReviewDetailModal({
 }: ReviewDetailModalProps) {
     const [editOpen, setEditOpen] = useState(false);
     const [trailerOpen, setTrailerOpen] = useState(false);
+    const mountEditModal = useLazyMount(editOpen);
     const [confirmDelete, setConfirmDelete] = useState(false);
     const [deleting, setDeleting] = useState(false);
     const [sharingCard, setSharingCard] = useState(false);
@@ -115,6 +121,7 @@ export function ReviewDetailModal({
         setSharingCard(true);
         setShareDone(false);
         try {
+            const { exportSessionCardPng } = await import("@/lib/card-export");
             await exportSessionCardPng(entry, user1, user2);
             setShareDone(true);
             window.setTimeout(() => setShareDone(false), 3000);
@@ -285,6 +292,7 @@ export function ReviewDetailModal({
                                     </div>
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         <AddToCollectionPopover
+                                            align="left"
                                             item={{
                                                 tmdbId: entry.movie.id,
                                                 mediaType: isTv ? "tv" : "movie",
@@ -602,7 +610,7 @@ export function ReviewDetailModal({
             </Modal>
 
             {/* Modal de edição */}
-            {entry && (
+            {entry && mountEditModal && (
                 <EditReviewModal
                     key={entry.review.id}
                     open={editOpen}

@@ -15,19 +15,34 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { Avatar } from "@/components/ui/Avatar";
 import { StarRating } from "@/components/ui/StarRating";
 import { buildHistoryEntries, formatDate, getMediaKey, getPosterUrl } from "@/lib/utils";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import { cn } from "@/lib/cn";
-import {
-    ProfileExpansionModal,
-    type ProfileExpansionType
-} from "@/components/profiles/ProfileExpansionModal";
-import { EditProfileModal } from "@/components/profiles/EditProfileModal";
-import { ReviewDetailModal } from "@/components/history/ReviewDetailModal";
+import type { ProfileExpansionType } from "@/components/profiles/ProfileExpansionModal";
 import type { HistoryEntry, Review } from "@/types";
+
+const ProfileExpansionModal = dynamic(
+    () =>
+        import("@/components/profiles/ProfileExpansionModal").then(
+            (m) => m.ProfileExpansionModal
+        ),
+    { ssr: false }
+);
+
+const EditProfileModal = dynamic(
+    () => import("@/components/profiles/EditProfileModal").then((m) => m.EditProfileModal),
+    { ssr: false }
+);
+
+const ReviewDetailModal = dynamic(
+    () => import("@/components/history/ReviewDetailModal").then((m) => m.ReviewDetailModal),
+    { ssr: false }
+);
 
 interface ProfilePageProps {
     params: { id: string };
@@ -52,6 +67,9 @@ export default function ProfilePage({ params }: ProfilePageProps) {
     const [expansion, setExpansion] = useState<ProfileExpansionType | null>(null);
     const [editOpen, setEditOpen] = useState(false);
     const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
+    const mountExpansionModal = useLazyMount(Boolean(expansion));
+    const mountDetailModal = useLazyMount(Boolean(selectedReviewId));
+    const mountEditModal = useLazyMount(editOpen);
 
     const user1 = users[0];
     const user2 = users[1];
@@ -767,40 +785,46 @@ export default function ProfilePage({ params }: ProfilePageProps) {
             </div>
 
             {/* Modal de expansão */}
-            <ProfileExpansionModal
-                open={Boolean(expansion)}
-                onClose={() => setExpansion(null)}
-                type={expansion}
-                items={expansion ? expansionData[expansion] : []}
-                userName={user.name}
-                otherUser={otherUser}
-                onSelectReview={(reviewId) => {
-                    setExpansion(null);
-                    setSelectedReviewId(reviewId);
-                }}
-            />
+            {mountExpansionModal && (
+                <ProfileExpansionModal
+                    open={Boolean(expansion)}
+                    onClose={() => setExpansion(null)}
+                    type={expansion}
+                    items={expansion ? expansionData[expansion] : []}
+                    userName={user.name}
+                    otherUser={otherUser}
+                    onSelectReview={(reviewId) => {
+                        setExpansion(null);
+                        setSelectedReviewId(reviewId);
+                    }}
+                />
+            )}
 
             {/* Modal de detalhes da avaliação */}
-            <ReviewDetailModal
-                open={Boolean(selectedEntry)}
-                onClose={() => setSelectedReviewId(null)}
-                entry={selectedEntry}
-                user1={user1}
-                user2={user2}
-                users={users}
-                onEdit={updateEntry}
-                onDelete={deleteEntry}
-            />
+            {mountDetailModal && (
+                <ReviewDetailModal
+                    open={Boolean(selectedEntry)}
+                    onClose={() => setSelectedReviewId(null)}
+                    entry={selectedEntry}
+                    user1={user1}
+                    user2={user2}
+                    users={users}
+                    onEdit={updateEntry}
+                    onDelete={deleteEntry}
+                />
+            )}
 
             {/* Modal de edição de perfil */}
-            <EditProfileModal
-                open={editOpen}
-                onClose={() => setEditOpen(false)}
-                user={user}
-                onUpdated={(updated) => {
-                    updateUser(updated);
-                }}
-            />
+            {mountEditModal && (
+                <EditProfileModal
+                    open={editOpen}
+                    onClose={() => setEditOpen(false)}
+                    user={user}
+                    onUpdated={(updated) => {
+                        updateUser(updated);
+                    }}
+                />
+            )}
         </div>
     );
 }

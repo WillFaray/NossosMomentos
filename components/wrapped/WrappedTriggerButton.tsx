@@ -85,7 +85,7 @@ export function WrappedTriggerButton({
             </span>
 
             {/* Texto editorial */}
-            <span className="relative flex min-w-0 flex-col">
+            <span className="relative flex min-w-0 flex-1 flex-col">
                 {isFeatured && (
                     <span className="text-[9.5px] font-bold uppercase tracking-[0.18em] text-amber-300/90">
                         {kicker}
@@ -110,7 +110,7 @@ export function WrappedTriggerButton({
             <span
                 aria-hidden="true"
                 className={cn(
-                    "relative ml-1 flex shrink-0 items-center justify-center rounded-full bg-amber-300/15 text-amber-300 ring-1 ring-amber-300/25 transition-all duration-300 group-hover:bg-amber-300 group-hover:text-[#1B1319]",
+                    "relative ml-1 flex shrink-0 items-center justify-center rounded-full bg-amber-300/25 text-amber-200 ring-1 ring-amber-300/45 transition-all duration-300 group-hover:bg-amber-300 group-hover:text-[#1B1319]",
                     isFeatured ? "h-7 w-7" : "h-6 w-6"
                 )}
             >

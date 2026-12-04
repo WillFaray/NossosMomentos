@@ -14,6 +14,30 @@ interface MediaExtras {
 }
 
 const extrasCache = new Map<string, MediaExtras>();
+const inFlightExtras = new Map<string, Promise<MediaExtras>>();
+
+function fetchMediaExtras(mediaType: MediaType, tmdbId: string, cacheKey: string): Promise<MediaExtras> {
+    const existing = inFlightExtras.get(cacheKey);
+    if (existing) return existing;
+
+    const promise = fetch(`/api/media/${mediaType}/${tmdbId}/extras`)
+        .then((res) => (res.ok ? res.json() : { providers: [], trailer: null }))
+        .then((payload: MediaExtras): MediaExtras => {
+            const clean: MediaExtras = {
+                providers: Array.isArray(payload.providers) ? payload.providers : [],
+                trailer: payload.trailer ?? null
+            };
+            extrasCache.set(cacheKey, clean);
+            return clean;
+        })
+        .catch((): MediaExtras => ({ providers: [], trailer: null }))
+        .finally(() => {
+            inFlightExtras.delete(cacheKey);
+        });
+
+    inFlightExtras.set(cacheKey, promise);
+    return promise;
+}
 
 export function useMediaExtras(
     tmdbId: string | undefined,
@@ -37,19 +61,9 @@ export function useMediaExtras(
 
         let active = true;
         setLoading(true);
-        fetch(`/api/media/${mediaType}/${tmdbId}/extras`)
-            .then((res) => (res.ok ? res.json() : { providers: [], trailer: null }))
-            .then((payload: MediaExtras) => {
-                if (!active) return;
-                const clean: MediaExtras = {
-                    providers: Array.isArray(payload.providers) ? payload.providers : [],
-                    trailer: payload.trailer ?? null
-                };
-                extrasCache.set(cacheKey, clean);
-                setData(clean);
-            })
-            .catch(() => {
-                if (active) setData({ providers: [], trailer: null });
+        fetchMediaExtras(mediaType, tmdbId, cacheKey)
+            .then((clean) => {
+                if (active) setData(clean);
             })
             .finally(() => {
                 if (active) setLoading(false);

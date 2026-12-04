@@ -13,6 +13,7 @@ interface AddToCollectionPopoverProps {
     item: CollectionItemInput;
     className?: string;
     align?: "left" | "right";
+    preferPlacement?: "auto" | "top" | "bottom";
 }
 
 interface PopoverCoords {
@@ -27,7 +28,8 @@ const VIEWPORT_MARGIN = 12;
 export function AddToCollectionPopover({
     item,
     className,
-    align = "right"
+    align = "right",
+    preferPlacement = "auto"
 }: AddToCollectionPopoverProps) {
     const {
         collections,
@@ -46,6 +48,8 @@ export function AddToCollectionPopover({
     const triggerRef = useRef<HTMLButtonElement | null>(null);
     const popoverRef = useRef<HTMLDivElement | null>(null);
     const newInputRef = useRef<HTMLInputElement | null>(null);
+    const isOpenRef = useRef(false);
+    isOpenRef.current = open;
 
     const mediaType: MediaType = item.mediaType === "tv" ? "tv" : "movie";
     const targetKey = getMediaKey(item.tmdbId, mediaType);
@@ -64,9 +68,20 @@ export function AddToCollectionPopover({
         const trigger = triggerRef.current;
         if (!trigger) return;
         const rect = trigger.getBoundingClientRect();
-        const estimatedHeight = Math.min(340, 110 + collections.length * 46);
+        const measuredHeight = popoverRef.current?.offsetHeight;
+        const popoverHeight =
+            measuredHeight && measuredHeight > 0
+                ? measuredHeight
+                : Math.min(340, 118 + Math.max(1, collections.length) * 48);
+
         const spaceBelow = window.innerHeight - rect.bottom - VIEWPORT_MARGIN;
-        const openAbove = spaceBelow < estimatedHeight && rect.top > estimatedHeight;
+        const spaceAbove = rect.top - VIEWPORT_MARGIN;
+        const openAbove =
+            preferPlacement === "top"
+                ? spaceAbove >= popoverHeight || spaceAbove > spaceBelow
+                : preferPlacement === "bottom"
+                ? false
+                : spaceBelow < popoverHeight && spaceAbove > spaceBelow;
 
         const width = Math.min(POPOVER_WIDTH, window.innerWidth - VIEWPORT_MARGIN * 2);
         let left = align === "right" ? rect.right - width : rect.left;
@@ -76,14 +91,15 @@ export function AddToCollectionPopover({
         );
 
         const top = openAbove
-            ? Math.max(VIEWPORT_MARGIN, rect.top - estimatedHeight - 6)
-            : Math.min(window.innerHeight - estimatedHeight - VIEWPORT_MARGIN, rect.bottom + 6);
+            ? Math.max(VIEWPORT_MARGIN, rect.top - popoverHeight - 6)
+            : Math.min(window.innerHeight - popoverHeight - VIEWPORT_MARGIN, rect.bottom + 6);
 
         setCoords({ top, left, width });
-    }, [align, collections.length]);
+    }, [align, preferPlacement, collections.length]);
 
     // Fecha ao alternar item
     useEffect(() => {
+        isOpenRef.current = false;
         setOpen(false);
         setCreatingNew(false);
         setNewName("");
@@ -94,9 +110,11 @@ export function AddToCollectionPopover({
         if (!open) return;
 
         updatePosition();
+        const rafId = window.requestAnimationFrame(updatePosition);
 
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape") {
+            if (e.key === "Escape" && isOpenRef.current) {
+                isOpenRef.current = false;
                 e.preventDefault();
                 e.stopImmediatePropagation();
                 setOpen(false);
@@ -109,6 +127,7 @@ export function AddToCollectionPopover({
             if (!target) return;
             if (triggerRef.current?.contains(target)) return;
             if (popoverRef.current?.contains(target)) return;
+            isOpenRef.current = false;
             setOpen(false);
         };
 
@@ -126,6 +145,7 @@ export function AddToCollectionPopover({
         window.addEventListener("scroll", handleViewportChange, true);
 
         return () => {
+            window.cancelAnimationFrame(rafId);
             document.removeEventListener("keydown", handleKeyDown, true);
             document.removeEventListener("mousedown", handlePointerDown);
             document.removeEventListener("touchstart", handlePointerDown);

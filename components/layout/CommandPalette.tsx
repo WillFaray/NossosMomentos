@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -25,9 +26,8 @@ import {
 import type { DbCollectionWithItems, HistoryEntry, MediaType, Movie } from "@/types";
 import { useReviews } from "@/components/reviews/ReviewProvider";
 import { PosterImage } from "@/components/ui/PosterImage";
-import { ReviewDetailModal } from "@/components/history/ReviewDetailModal";
-import { WatchlistDetailModal } from "@/components/watchlist/WatchlistDetailModal";
 import { getCollectionTheme } from "@/components/collections/collection-theme";
+import { useLazyMount } from "@/lib/use-lazy-mount";
 import {
     buildAddEntryUrl,
     buildHistoryEntries,
@@ -35,6 +35,19 @@ import {
     normalizeSearchText
 } from "@/lib/utils";
 import { cn } from "@/lib/cn";
+
+const ReviewDetailModal = dynamic(
+    () => import("@/components/history/ReviewDetailModal").then((m) => m.ReviewDetailModal),
+    { ssr: false }
+);
+
+const WatchlistDetailModal = dynamic(
+    () =>
+        import("@/components/watchlist/WatchlistDetailModal").then(
+            (m) => m.WatchlistDetailModal
+        ),
+    { ssr: false }
+);
 
 interface CommandPaletteProps {
     open: boolean;
@@ -124,6 +137,8 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     // Modais abertos diretamente a partir da busca global
     const [selectedReviewId, setSelectedReviewId] = useState<string | null>(null);
     const [selectedWatchlistKey, setSelectedWatchlistKey] = useState<string | null>(null);
+    const mountReviewModal = useLazyMount(Boolean(selectedReviewId));
+    const mountWatchlistModal = useLazyMount(Boolean(selectedWatchlistKey));
 
     const inputRef = useRef<HTMLInputElement | null>(null);
     const itemRefs = useRef<Map<number, HTMLElement>>(new Map());
@@ -155,22 +170,27 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
         };
     }, [open]);
 
+    const needsHistory = open || Boolean(selectedReviewId);
     const historyEntries = useMemo(
-        () => buildHistoryEntries(reviews, movies, users),
-        [reviews, movies, users]
+        () => (needsHistory ? buildHistoryEntries(reviews, movies, users) : []),
+        [needsHistory, reviews, movies, users]
     );
 
     const watchedKeySet = useMemo(() => {
+        if (!open) return new Set<string>();
         const set = new Set<string>();
         for (const e of historyEntries) {
             set.add(getMediaKey(e.movie.id, e.review.mediaType || e.movie.mediaType));
         }
         return set;
-    }, [historyEntries]);
+    }, [open, historyEntries]);
 
     const watchlistKeySet = useMemo(
-        () => new Set(watchlist.map((m) => getMediaKey(m.id, m.mediaType))),
-        [watchlist]
+        () =>
+            open
+                ? new Set(watchlist.map((m) => getMediaKey(m.id, m.mediaType)))
+                : new Set<string>(),
+        [open, watchlist]
     );
 
     // Busca TMDB sob demanda quando o termo tiver >= 2 caracteres
@@ -265,6 +285,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
 
     // 3. Coleções locais
     const matchedCollections = useMemo(() => {
+        if (!open) return [];
         const filtered = normalizedQuery
             ? collections.filter((c) => {
                   const haystack = normalizeSearchText(
@@ -280,7 +301,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             ).length;
             return { collection, watchedCount };
         });
-    }, [collections, normalizedQuery, watchedKeySet]);
+    }, [open, collections, normalizedQuery, watchedKeySet]);
 
     // 4. Ações Rápidas
     const matchedActions = useMemo(() => {
@@ -932,7 +953,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             {palettePortal}
 
             {/* Modal de avaliação aberto a partir da busca rápida */}
-            {users.length === 2 && (
+            {users.length === 2 && mountReviewModal && (
                 <ReviewDetailModal
                     open={Boolean(selectedEntry)}
                     onClose={() => setSelectedReviewId(null)}
@@ -946,21 +967,23 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             )}
 
             {/* Modal de item da watchlist aberto a partir da busca rápida */}
-            <WatchlistDetailModal
-                open={Boolean(selectedWatchlistMovie)}
-                onClose={() => setSelectedWatchlistKey(null)}
-                movie={selectedWatchlistMovie}
-                addedByUser={selectedWatchlistAddedBy}
-                users={users}
-                onToggleVote={(movie, userId) =>
-                    toggleWatchlistVote(
-                        movie.id,
-                        movie.mediaType === "tv" ? "tv" : "movie",
-                        userId
-                    )
-                }
-                onRemove={removeFromWatchlist}
-            />
+            {mountWatchlistModal && (
+                <WatchlistDetailModal
+                    open={Boolean(selectedWatchlistMovie)}
+                    onClose={() => setSelectedWatchlistKey(null)}
+                    movie={selectedWatchlistMovie}
+                    addedByUser={selectedWatchlistAddedBy}
+                    users={users}
+                    onToggleVote={(movie, userId) =>
+                        toggleWatchlistVote(
+                            movie.id,
+                            movie.mediaType === "tv" ? "tv" : "movie",
+                            userId
+                        )
+                    }
+                    onRemove={removeFromWatchlist}
+                />
+            )}
         </>
     );
 }
