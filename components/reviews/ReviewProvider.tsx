@@ -86,7 +86,7 @@ interface ReviewProviderValue {
     updateEntry: (id: string, entry: EntryInput) => Promise<void>;
     deleteEntry: (id: string) => Promise<void>;
     enrichHistoryMetadata: (force?: boolean) => Promise<EnrichMetadataResult>;
-    addToWatchlist: (movie: Movie, addedById?: string) => Promise<void>;
+    addToWatchlist: (movie: Movie, addedById?: string, votedByIds?: string[]) => Promise<void>;
     removeFromWatchlist: (id: string, mediaType?: MediaType) => Promise<void>;
     toggleWatchlistVote: (id: string, mediaType: MediaType, userId: string) => Promise<void>;
     syncWatchlistProviders: (force?: boolean) => Promise<void>;
@@ -365,7 +365,8 @@ export function ReviewProvider({
         setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
     }, []);
 
-    const addToWatchlistHandler = useCallback(async (movie: Movie, addedById?: string) => {
+    const addToWatchlistHandler = useCallback(
+        async (movie: Movie, addedById?: string, votedByIds?: string[]) => {
         try {
             let enrichedMovie = movie;
             const isTv = movie.mediaType === "tv";
@@ -436,6 +437,7 @@ export function ReviewProvider({
                 mediaType: isTv ? "tv" : "movie",
                 numberOfSeasons: enrichedMovie.numberOfSeasons,
                 numberOfEpisodes: enrichedMovie.numberOfEpisodes,
+                votedByIds: votedByIds ?? enrichedMovie.votedByIds,
                 watchProviders: initialProviders
             });
 

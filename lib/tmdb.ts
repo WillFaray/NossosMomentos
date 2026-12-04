@@ -564,3 +564,59 @@ export async function getCollectionDetails(id: string | number): Promise<TmdbCol
         parts
     };
 }
+
+/**
+ * Busca recomendações TMDB (em pt-BR) a partir de um filme ou série,
+ * com fallback automático para `/similar` quando houver poucos resultados.
+ */
+export async function getMediaRecommendations(
+    id: string | number,
+    mediaType: MediaType = "movie",
+    limit = 12
+): Promise<Movie[]> {
+    const base = mediaType === "tv" ? `/tv/${id}` : `/movie/${id}`;
+    const mapItem = (raw: TMDBMovieResult | TMDBTvResult): Movie =>
+        mediaType === "tv"
+            ? mapTv(raw as TMDBTvResult)
+            : mapMovie(raw as TMDBMovieResult);
+
+    const seen = new Set<string>();
+    const results: Movie[] = [];
+
+    const appendList = (list: unknown) => {
+        if (!Array.isArray(list)) return;
+        for (const raw of list) {
+            if (!raw || typeof raw !== "object") continue;
+            const mapped = mapItem(raw as TMDBMovieResult | TMDBTvResult);
+            if (!mapped.id || !mapped.title?.trim()) continue;
+            if (seen.has(mapped.id)) continue;
+            seen.add(mapped.id);
+            results.push(mapped);
+            if (results.length >= limit) break;
+        }
+    };
+
+    try {
+        const recData = await tmdbFetch(`${base}/recommendations`, {
+            language: "pt-BR",
+            page: "1"
+        });
+        appendList(recData?.results);
+    } catch {
+        // Fallback para /similar abaixo
+    }
+
+    if (results.length < Math.min(4, limit)) {
+        try {
+            const simData = await tmdbFetch(`${base}/similar`, {
+                language: "pt-BR",
+                page: "1"
+            });
+            appendList(simData?.results);
+        } catch {
+            // Retorna o que já foi obtido
+        }
+    }
+
+    return results;
+}

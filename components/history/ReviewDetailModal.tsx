@@ -15,6 +15,7 @@ import {
     PlayCircle,
     RotateCcw,
     Share2,
+    Sparkles,
     Trash2,
     Tv,
     UserCheck,
@@ -308,6 +309,17 @@ export function ReviewDetailModal({
                                             loading={loadingExtras}
                                             onClick={() => setTrailerOpen(true)}
                                         />
+                                        {(entry.review.ratingUser1 + entry.review.ratingUser2) / 2 >= 4 && (
+                                            <Link
+                                                href={`/descobrir?seed=${encodeURIComponent(entry.review.id)}`}
+                                                onClick={onClose}
+                                                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200/80 transition-colors hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/30 dark:hover:bg-indigo-500/25"
+                                                title="Descobrir títulos parecidos com este favorito"
+                                            >
+                                                <Sparkles size={13} />
+                                                Parecidos
+                                            </Link>
+                                        )}
                                     </div>
                                 </div>
 

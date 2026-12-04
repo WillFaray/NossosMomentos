@@ -380,3 +380,62 @@ export interface TmdbCollectionSummary {
 export interface TmdbCollectionDetail extends TmdbCollectionSummary {
     parts: Movie[];
 }
+
+/* ------------------------------------------------------------------ */
+/* Descoberta Intimista do Casal                                      */
+/* ------------------------------------------------------------------ */
+
+export type DiscoveryMediaFilter = "all" | "movie" | "tv";
+
+export interface DiscoverySeedSummary {
+    reviewId: string;
+    tmdbId: string;
+    mediaType: MediaType;
+    title: string;
+    posterPath: string;
+    dateWatched: string;
+    ratingUser1: number;
+    ratingUser2: number;
+    avgRating: number;
+}
+
+export type DiscoveryReasonKind =
+    | "seed_loved"
+    | "multi_seed"
+    | "director"
+    | "cast"
+    | "country"
+    | "genre";
+
+export interface DiscoveryReason {
+    kind: DiscoveryReasonKind;
+    title: string;
+    detail?: string;
+    seeds?: DiscoverySeedSummary[];
+    countryCode?: string;
+}
+
+export interface DiscoveryPrediction {
+    user1: number;
+    user2: number;
+    signalsUsed: number;
+}
+
+export interface DiscoverySuggestion {
+    movie: Movie;
+    mediaType: MediaType;
+    score: number;
+    matchedSeeds: DiscoverySeedSummary[];
+    reasons: DiscoveryReason[];
+    prediction: DiscoveryPrediction | null;
+}
+
+export interface DiscoveryResponse {
+    suggestions: DiscoverySuggestion[];
+    totalCandidates: number;
+    activeSeed: DiscoverySeedSummary | null;
+    seedCount: number;
+    user1Name: string;
+    user2Name: string;
+    source: "couple" | "seed";
+}

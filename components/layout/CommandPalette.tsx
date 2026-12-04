@@ -18,6 +18,7 @@ import {
     PlusCircle,
     Search,
     Settings,
+    Sparkles,
     Star,
     Tv,
     Users,
@@ -85,6 +86,14 @@ const QUICK_ACTIONS = [
         href: "/lista-de-interesse",
         keywords: "lista interesse watchlist roleta sortear match streaming",
         icon: ListPlus
+    },
+    {
+        id: "action-discover",
+        label: "Descobrir sugestões",
+        subtitle: "Recomendações intimistas a partir dos favoritos de vocês",
+        href: "/descobrir",
+        keywords: "descobrir recomendacoes sugestoes parecidos similares tmdb",
+        icon: Sparkles
     },
     {
         id: "action-collections",
